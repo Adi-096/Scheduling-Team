@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id" xmlns:mso="urn:schemas-microsoft-com:office:office" xmlns:msdt="uuid:C2F41010-65B3-11d1-A29F-00AA00C14882">
+<html lang="en" xmlns:mso="urn:schemas-microsoft-com:office:office" xmlns:msdt="uuid:C2F41010-65B3-11d1-A29F-00AA00C14882">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -1472,6 +1472,18 @@
   /* panel meniru susunan .member-card (kolom, rata tengah) supaya isi lama tidak bergeser */
   .sub-pane{ width:100%;display:flex;flex-direction:column;align-items:center; }
   .sub-pane[hidden]{ display:none; }
+  /* ===== Language switcher (Google Translate) ===== */
+  #google_translate_element{ position:absolute;left:-9999px;top:0;width:1px;height:1px;overflow:hidden; }
+  .goog-te-banner-frame, .goog-te-banner-frame.skiptranslate, iframe.goog-te-banner-frame, .VIpgJd-ZVi9od-ORHb-OEVmcd, .VIpgJd-ZVi9od-aZ2wEe-wOHMyf{ display:none!important; }
+  body{ top:0!important; position:static!important; }
+  .goog-tooltip, .goog-tooltip:hover{ display:none!important; }
+  .goog-text-highlight{ background:none!important; box-shadow:none!important; }
+  #goog-gt-tt, .goog-te-balloon-frame{ display:none!important; }
+  #lang-fab{ position:fixed;right:14px;bottom:14px;z-index:10000;display:flex;align-items:center;gap:6px;
+    background:#fff;color:#1f2937;border:1px solid #cbd5e1;border-radius:999px;padding:6px 10px;
+    box-shadow:0 2px 10px rgba(0,0,0,.18);font:600 13px/1 system-ui,sans-serif; }
+  #lang-fab select{ border:none;background:transparent;font:inherit;color:inherit;cursor:pointer;outline:none;max-width:140px; }
+  #lang-fab.loading::after{ content:"…";margin-left:2px; }
 </style>
 
 <!--[if gte mso 9]><xml>
@@ -10596,6 +10608,58 @@ async function main(){
     if (document.visibilityState === "visible") silentRefresh();
   });
 }
+</script>
+<!-- Language switcher -->
+<div id="google_translate_element" class="notranslate"></div>
+<div id="lang-fab" class="notranslate" translate="no" title="Language / Bahasa">
+  <span aria-hidden="true">🌐</span>
+  <select id="lang-select" aria-label="Language / Bahasa">
+    <option value="en">English</option>
+    <option value="id">Bahasa Indonesia</option>
+    <option value="zh-CN">中文</option>
+    <option value="ja">日本語</option>
+  </select>
+</div>
+<script>
+(function(){
+  var KEY='srsc_lang', sel=document.getElementById('lang-select'), fab=document.getElementById('lang-fab');
+  var loaded=false;
+  function getPref(){ try{ return localStorage.getItem(KEY)||'en'; }catch(e){ return 'en'; } }
+  function setPref(v){ try{ localStorage.setItem(KEY,v); }catch(e){} }
+  function setCookie(v){
+    var val=v?'/en/'+v:'';
+    var exp=v?'':';expires=Thu, 01 Jan 1970 00:00:00 GMT';
+    document.cookie='googtrans='+val+';path=/'+exp;
+    try{ document.cookie='googtrans='+val+';path=/;domain='+location.hostname+exp; }catch(e){}
+  }
+  function apply(lang){
+    var c=document.querySelector('.goog-te-combo');
+    if(c){ c.value=lang; c.dispatchEvent(new Event('change')); fab.classList.remove('loading'); }
+  }
+  function load(lang){
+    if(loaded){ apply(lang); return; }
+    loaded=true; fab.classList.add('loading');
+    window.googleTranslateElementInit=function(){
+      new google.translate.TranslateElement({pageLanguage:'en',autoDisplay:false,
+        includedLanguages:'en,id,zh-CN,ja'},'google_translate_element');
+      var n=0,t=setInterval(function(){
+        if(document.querySelector('.goog-te-combo')||++n>40){ clearInterval(t); fab.classList.remove('loading'); }
+      },250);
+    };
+    var sc=document.createElement('script');
+    sc.src='https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit';
+    sc.onerror=function(){ loaded=false; fab.classList.remove('loading'); alert('Translation service could not be loaded (blocked or offline).'); };
+    document.body.appendChild(sc);
+  }
+  sel.addEventListener('change',function(){
+    var v=sel.value; setPref(v);
+    if(v==='en'){ setCookie(''); location.reload(); return; }
+    setCookie(v); load(v);
+  });
+  var p=getPref();
+  sel.value=p;
+  if(p!=='en'){ setCookie(p); load(p); }
+})();
 </script>
 </body>
 </html>

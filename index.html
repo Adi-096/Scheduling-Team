@@ -513,6 +513,38 @@
   .st-field input, .st-field select, .st-field textarea{ width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink); }
   .st-field textarea{ min-height:54px;resize:vertical; }
   .st-two{ display:grid;grid-template-columns:1fr 1fr;gap:10px; }
+  /* Guide: panduan langkah demi langkah yang menyorot tombol asli di halaman */
+  #guide-fab{ position:fixed;left:14px;bottom:14px;z-index:40;display:inline-flex;align-items:center;gap:7px;font:inherit;font-size:12.5px;padding:6px 14px 6px 7px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);box-shadow:0 4px 14px rgba(10,30,50,.16);cursor:pointer;opacity:.94; }
+  #guide-fab:hover{ opacity:1;border-color:#1B9AD6; }
+  #guide-fab .gq{ width:21px;height:21px;border-radius:50%;background:#0B3556;color:#fff;font-weight:700;font-size:12px;display:inline-grid;place-items:center; }
+  #guide-layer{ position:fixed;inset:0;z-index:9990; }
+  #guide-block{ position:absolute;inset:0;background:rgba(7,22,38,.64); }
+  #guide-layer.has-spot #guide-block{ background:transparent; }
+  #guide-spot{ position:fixed;display:none;border-radius:10px;box-shadow:0 0 0 9999px rgba(7,22,38,.64),0 0 0 3px #1B9AD6;pointer-events:none;transition:left .2s,top .2s,width .2s,height .2s; }
+  #guide-card{ position:fixed;z-index:9995;width:min(370px,calc(100vw - 24px));box-sizing:border-box;background:var(--surface);color:var(--ink);border-radius:14px;padding:16px 18px 14px;box-shadow:0 14px 44px rgba(7,22,38,.4);text-align:left; }
+  #guide-card .g-count{ font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-soft); }
+  #guide-card h4{ margin:4px 0 6px;font-size:16px; }
+  #guide-card p{ margin:0;font-size:13.5px;line-height:1.55; }
+  #guide-card .g-dots{ display:flex;gap:5px;margin:12px 0 0; }
+  #guide-card .g-dots span{ width:7px;height:7px;border-radius:50%;background:var(--line); }
+  #guide-card .g-dots span.on{ background:#1B9AD6;width:18px;border-radius:4px; }
+  #guide-card .g-actions{ display:flex;gap:8px;justify-content:space-between;align-items:center;margin-top:12px; }
+  /* Panah kecil di kartu: menunjuk ke tombol yang sedang dijelaskan */
+  #guide-card::before{ content:"";display:none;position:absolute;left:var(--ax,50%);width:14px;height:14px;background:var(--surface);transform:translateX(-50%) rotate(45deg); }
+  #guide-card.g-below::before{ display:block;top:-7px;border-radius:3px 0 0 0; }
+  #guide-card.g-above::before{ display:block;bottom:-7px;border-radius:0 0 3px 0; }
+  #guide-card .g-body{ font-size:13.5px;line-height:1.55;max-height:min(46vh,360px);overflow-y:auto;padding-right:2px; }
+  #guide-card.g-wide{ width:min(540px,calc(100vw - 24px)); }
+  #guide-card.g-wide .g-body{ max-height:min(60vh,480px); }
+  #guide-card .intro-lead{ margin:0 0 10px; }
+  #guide-card .intro-list{ margin:0 0 6px;padding-left:20px; }
+  #guide-card .intro-list li{ margin-bottom:5px; }
+  #guide-card .intro-note{ margin-top:10px;padding:9px 11px;border-radius:8px;font-size:12.5px;background:var(--surface-soft);border:1px solid var(--line); }
+  #guide-card .intro-sheet-btn{ display:inline-block;margin:6px 0 4px;padding:9px 14px;border-radius:8px;background:var(--primary);color:#fff;text-decoration:none;font-weight:600;font-size:13.5px; }
+  #guide-card .g-dots{ flex-wrap:wrap; }
+  @media (max-width:600px){ #guide-card::before{ display:none !important; } }
+  @media (max-width:600px){ #guide-card, #guide-card.g-wide{ left:8px !important;right:8px !important;top:auto !important;bottom:8px !important;width:auto; } #guide-fab{ left:10px;bottom:10px; } }
+  @media (prefers-reduced-motion:reduce){ #guide-spot{ transition:none; } }
   .rv-filter{ display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0 4px; }
   .rv-filter select{ font:inherit;font-size:13px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink); }
   .rv-filter .txt{ font-size:12.5px;opacity:.75; }
@@ -6850,31 +6882,61 @@ document.addEventListener("input", (e) => {
    Setiap langkah punya "roles" (siapa yang melihatnya; kosong = semua penerima). Urutan array = urutan tampil.
    ========================================================================= */
 const INTRO_SEEN_PREFIX = "srsc_intro_seen:";
-const INTRO_MAX_STEPS = 8;
+const INTRO_MAX_STEPS = 20;
 let introSheetUrl = "";
 let introCustom = [];          // isi dari server; kosong = pakai INTRO_DEFAULT_STEPS
 let introVersionNow = 1;
 let introPreviewSteps = null;  // dipakai tombol Preview di Edit Intro
 let introStep = 0;
 let introAutoShown = false;
+let introAutoNow = false;       // dari server: tur dibuka otomatis untuk penonton ini (belum melihat versi ini)
+let introAudienceNow = "";       // pengaturan Audience dari server ('all' = status "sudah lihat" hanya di browser)
 let introViewer = {};          // data penonton (akun asli): email, name, role, roleKey, job -- diisi renderLoginInfo
 let introPreviewRole = "";     // Preview di Edit Intro: "" = semua langkah, selain itu = tampilkan seperti role itu
 
+// Bagian halaman yang bisa ditunjuk popup tur ("Point to" di editor). Kunci yang sama dipakai server (INTRO_TARGETS di Code.gs).
+// Kosong = popup di tengah layar. Langkah yang menunjuk tombol yang tidak tampil untuk penonton dilewati otomatis.
+const TOUR_TARGETS = [
+  ["", "Nothing (show in the middle of the screen)"], ["acctbar", "Account bar"], ["tabs", "Career tabs"], ["subtabs", "Section tabs"],
+  ["team", "Our Team button"], ["links", "Our Links button"], ["ongoing", "On Going links"], ["tasklist", "List of tasks and PICs"],
+  ["profile", "View Profile button"], ["requests", "Requests button"], ["schedules", "Off / Shift Schedule button"], ["partners", "Task Partners button"],
+  ["roleswitch", "View as \u2026 (role selector)"], ["settings", "Settings button"], ["tourbtn", "Welcome Tour button"]
+];
+
+// Teks bawaan Welcome Tour (dipakai bila Administrator belum menyimpan teks sendiri). Tiap langkah: ico, title, body, roles ([] = semua role), target.
 const INTRO_DEFAULT_STEPS = [
-  { ico: "👋", title: "Welcome to the Scheduling Team site",
-    body: "Hello **{{name}}**! This site is the one place for our team's links, contacts and tools. As **{{role}}**, you can use it directly from the page.\n\n- **Our Links** – shortcuts and information for every section.\n- **Our Team** – contact cards of the team.\n- **View Profile** – your own photo and contact details.\n- **Spreadsheet** – the data behind the whole site.\n\nNOTE: This short tour takes about one minute. You can open it again anytime from **Welcome Tour** at the top of the page." },
-  { ico: "🔗", title: "Our Links",
-    body: "Open **Our Links** on a section to see its menus, grouped by category.\n\n- **Add, edit, delete** a menu, and **reorder** menus and categories.\n- A menu can be a **link**, a set of **images** (shown as a carousel), a written **note** (or a .txt file), or a **document**.\n- You choose who can see each menu, so each person only sees what is meant for them.\n- **Share with Task Partner** lets the Task Partner(s) of a PIC see a menu too, whether it is a normal or an On Going menu." },
-  { ico: "👥", title: "Our Team & Your Profile",
-    body: "**Our Team** shows the contact card of every PIC. Leaders appear in the **Person In Charge** block.\n\n- Use **Edit** on a card to update a team member (within the scope your role allows).\n- **View Profile** lets you change your own photo and WhatsApp number.\n- When a PIC asks to change a task description (with a reason and recommended jobs), it needs **two approvals**: the **Section Head** reviews first, then the **Manager** gives the final approval (with the Section Head's note). It appears under **Requests** when it is your turn." },
-  { ico: "🤝", title: "Task Partners",
-    body: "A **Task Partner** is an account that helps a PIC with their main task. When a Task Partner signs in, they can see the PIC menus that the main PIC chooses to share with them.\n\n**How it works**\n- A PIC adds a partner from **Task Partners** at the top of the page. **Authorized PICs and Leaders** choose the **main PIC** the partner will help. A **Registered PIC** adds partners for themselves only.\n- The partner is saved in the **Data Partner** sheet and added to the **Task Partner** column on the main PIC's row in the team sheet.\n- When adding or editing a menu, choose **Share with Task Partner**. The partner then sees that menu in **Our Links**, whether it is a normal or an On Going menu.\n\n**Managing partners**\n- **Remove** unpairs a partner from one PIC. **Edit** changes the partner's name and position. **Delete from list** removes a partner who is not paired with anyone.\n- A partner's email cannot be changed. To use a different email, add the person again and remove the old one.\n\nNOTE: A Task Partner only sees what the main PIC shares with them. What else they can do is set in the **Role Policy** sheet." },
-  { ico: "🧭", title: "Roles at a glance",
+  { ico: "\u{1F44B}", target: "acctbar", title: "Welcome, {{name}}",
+    body: "This is your account bar. You are signed in as **{{role}}**. The buttons in it depend on what your role can do.\n\nThis short tour points at the main buttons. Use **Next** and **Back**, or press Esc to close it." },
+  { ico: "\u{1F393}", target: "tabs", title: "Choose a career",
+    body: "These tabs group the teams by program, for example S1 or Postgraduate. Pick one to see the teams that handle it." },
+  { ico: "\u{1F5C2}\uFE0F", target: "subtabs", title: "Pick a section",
+    body: "Each career has sections, such as Course Scheduling or Student Registration. Click one to switch to it." },
+  { ico: "\u{1F465}", target: "team", title: "Our Team",
+    body: "Opens everyone in this section with their photo, name and task. The **Off** badge shows whether the PIC is Off or Working this Saturday, and the shift badge shows Morning, Normal or Afternoon. Use **Details** to read the full task description." },
+  { ico: "\u{1F517}", target: "links", title: "Our Links",
+    body: "The team's shared links, documents, images, notes and videos, grouped by category. Open a category, or type in the search box to find a menu by name." },
+  { ico: "\u{1F4CC}", target: "ongoing", title: "On Going",
+    body: "Important links that are active right now are shown here. They are also gathered in the **On Going** category inside Our Links." },
+  { ico: "\u{1F9E9}", target: "tasklist", title: "Who handles what",
+    body: "Each line is a type of task and the PIC in charge. Click a line to see the PIC's details, or use the envelope and WhatsApp buttons to contact them directly." },
+  { ico: "\u{1FAAA}", target: "profile", title: "View Profile",
+    body: "Your details and photo, requests to change your task description, and swapping your Saturday Off or shift." },
+  { ico: "\u{1F4E8}", target: "requests", title: "Requests",
+    body: "Requests that wait for your answer and updates on your own requests. A number means something is new. Leaders also see here everything that needs a decision." },
+  { ico: "\u{1F4C5}", target: "schedules", title: "Off and Shift schedules",
+    body: "Set the Saturday Off teams and the weekly shifts for your section." },
+  { ico: "\u{1F91D}", target: "partners", title: "Task Partners",
+    body: "Add and manage the **Task Partners** who help a PIC with their main task. A Task Partner only sees the menus that the main PIC shares." },
+  { ico: "\u{1F510}", target: "roleswitch", title: "View as \u2026",
+    body: "Look at the site the way a role below yours sees it. This only changes what you see, not who you are signed in as. Choose **My role** to go back." },
+  { ico: "\u2699\uFE0F", target: "settings", title: "Settings",
+    body: "Administrator tools: Role Policy, Master, schedules, Task Partners and more." },
+  { ico: "\u{1F9ED}", target: "", title: "Roles at a glance", roles: ["developer", "seniormanager", "manager", "sectionhead"],
     body: "Every account has a **role**. The role decides what you can see and change. The exact rights are in the **Role Policy** sheet, so they can differ from this summary if the sheet was changed.\n\n- **Administrator** – builds and maintains the site. Full access, including this tour.\n- **Senior Manager** – top leadership of the team. Sees everything, can add and edit menus anywhere, and can edit all Our Team cards.\n- **Manager** – leads the team. Sees everything and can add menus anywhere; edits Our Team cards and deletes menus within their own career. Gives the **final approval** of task description changes.\n- **Section Head** – leads one career. Sees everything; adds, deletes and edits within their own career. Gives the **first approval** of task description changes.\n- **Authorized PIC (Limited)** – a PIC who is set as Editor Menu (Limited) of a section. Works like an Authorized PIC, but the rights are set in their own row of the **Role Policy** sheet.\n- **Authorized PIC** – a PIC who is set as Editor Menu of a section. Manages the menus of that section. Is **notified by email** about task description requests, but does not approve them.\n- **Registered PIC** – a PIC listed in a team sheet. Can add, edit and delete only their own links.\n- **Task Partner** – supports a PIC with their main task. Sees the menus that PIC shares with partners. Authorized PICs and Leaders add Task Partners for the PICs in their sections, and a Registered PIC adds their own, from **Task Partners** at the top of the page.\n- **Binus Support (BSP), Contact Center (CC) and Staff / Other Unit** – view only. They see the information meant for them.\n- **Dosen / Lecturer** – lecturers signing in with an @binus.ac.id email and Lecturer code. View only.\n\nNOTE: The names and emails of the people in each role are on the **Our Team** cards and in the team sheets." },
-  { ico: "🔐", title: "Access & Role View",
-    body: "What each role can see and do is set in the **Role Policy** sheet.\n\n- Use the **role selector** at the top (if you have it) to **view the site as a lower role**, to check what they see.\n- Some sections use a password. Those passwords are in the Master sheet.\n- Every sign-in and page visit is recorded in the **Logs** sheet." },
-  { ico: "📊", title: "Spreadsheet for data adjustment",
-    body: "All site data lives in one Google Spreadsheet. Change it there, and the site follows shortly after.\n\n{{SHEET_LINK}}\n\n- **Master** – which sections and careers appear, their status, passwords and menu editors.\n- **Role Policy** – what every role may view, edit or delete.\n- **Team sheets** (one per section) – the PIC list and the Our Team cards.\n- **Logs** – sign-in and activity history.\n\nNOTE: **Please be careful:** keep the column headers and sheet names as they are, and change one thing at a time. If something looks wrong on the site after an edit, undo the edit." }
+  { ico: "\u{1F4CA}", target: "", title: "Spreadsheet for data adjustment", roles: ["developer", "seniormanager", "manager", "sectionhead"],
+    body: "All site data lives in one Google Spreadsheet. Change it there, and the site follows shortly after.\n\n{{SHEET_LINK}}\n\n- **Master** – which sections and careers appear, their status, passwords and menu editors.\n- **Role Policy** – what every role may view, edit or delete.\n- **Team sheets** (one per section) – the PIC list and the Our Team cards.\n- **Logs** – sign-in and activity history.\n\nNOTE: **Please be careful:** keep the column headers and sheet names as they are, and change one thing at a time. If something looks wrong on the site after an edit, undo the edit." },
+  { ico: "\u2705", target: "tourbtn", title: "Welcome Tour",
+    body: "That is the tour. Click **Welcome Tour** here whenever you want to see it again. It is available for every role." }
 ];
 
 // Variabel yang bisa dipakai di judul dan isi langkah. Nilainya milik penonton (akun asli).
@@ -6947,7 +7009,7 @@ function introSteps(){
   const filterAll = !!introPreviewSteps && !introPreviewRole;
   const role = introPreviewSteps ? introPreviewRole : (introViewer && introViewer.roleKey);
   return src.filter(st => filterAll || introStepVisible(st, role))
-            .map(st => ({ ico: st.ico || "", title: introSub(st.title || ""), html: introBodyHtml(st.body) }));
+            .map(st => ({ ico: st.ico || "", title: introSub(st.title || ""), html: introBodyHtml(st.body), target: st.target || "" }));
 }
 
 function renderLeaderIntro(){
@@ -6974,7 +7036,7 @@ function markIntroSeen(){
   if (!email) return;
   const already = introSeenLocal(email, introVersionNow);
   try { localStorage.setItem(INTRO_SEEN_PREFIX + email, String(introVersionNow)); } catch (e){}
-  if (already || !LOG_WEBAPP_URL || LOG_WEBAPP_URL.includes("PASTE_URL")) return;
+  if (already || introAudienceNow === "all" || !LOG_WEBAPP_URL || LOG_WEBAPP_URL.includes("PASTE_URL")) return;   // Audience "Everyone": hanya dicatat di browser
   fetch(LOG_WEBAPP_URL, {
     method: "POST", mode: "no-cors",
     headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -6988,13 +7050,10 @@ function closeLeaderIntro(){
   markIntroSeen();
 }
 
+// Tur dibuka otomatis oleh Guide (di bawah). Fungsi ini hanya mencatat pengaturan dari server tiap kali data dimuat.
 function maybeAutoLeaderIntro(extra){
-  if (introAutoShown || !extra || !extra.introAuto) return;
-  const email = getRealEmail();
-  if (!email || introSeenLocal(email, extra.introVersion)) return;
-  if (!introSteps().length) return;   // tidak ada langkah untuk role ini
-  introAutoShown = true;
-  setTimeout(openLeaderIntro, 500);
+  introAutoNow = !!(extra && extra.introAuto);
+  introAudienceNow = (extra && extra.introAudience) || "";
 }
 
 document.getElementById("intro-modal-close").addEventListener("click", closeLeaderIntro);
@@ -7006,6 +7065,197 @@ document.getElementById("intro-next").addEventListener("click", () => {
   if (introStep >= introSteps().length - 1){ closeLeaderIntro(); return; }
   introStep++; renderLeaderIntro();
 });
+
+/* ---------- Welcome Tour: panduan langkah demi langkah (Next / Back) yang menyorot tombol asli ---------- */
+// Isi langkah diatur Administrator (tombol Edit Intro / Settings > Welcome Tour): judul, teks, siapa yang melihat, dan bagian halaman
+// yang ditunjuk ("Point to"). Popup muncul di dekat bagian itu, dengan panah. Tanpa pilihan "Point to" popup tampil di tengah layar.
+// Tombol "Welcome Tour" (bar akun dan tombol bulat kiri bawah) tersedia untuk SEMUA role dan membukanya lagi kapan saja.
+// Otomatis SEKALI untuk penerima menurut Audience (server: introAuto). Langkah yang menunjuk tombol yang tidak tampil dilewati.
+const Guide = (() => {
+  const $ = (id) => document.getElementById(id);
+  const vis = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
+  const q = (sel) => Array.from(document.querySelectorAll(sel)).find(vis) || null;
+  // Kunci "Point to" -> elemen asli di halaman (kunci sama dengan TOUR_TARGETS dan INTRO_TARGETS di server).
+  const FIND = {
+    acctbar:    () => q("#acct-bar.show"),
+    tabs:       () => q("#tabs-wrap .tabs-scroll"),
+    subtabs:    () => q("#subtabs-scroll.open"),
+    team:       () => q(".section .team-btn"),
+    links:      () => q(".section .pic-menu-btn"),
+    ongoing:    () => { const el = q(".section .pinned-wrap"); return el && el.children.length ? el : null; },
+    tasklist:   () => q(".section .task-list"),
+    profile:    () => q("#acct-profile"),
+    requests:   () => q("#acct-review"),
+    schedules:  () => q("#acct-offsched") || q("#acct-shiftsched"),
+    partners:   () => q("#acct-partners"),
+    roleswitch: () => q("#acct-switch"),
+    settings:   () => q("#acct-settings"),
+    tourbtn:    () => q("#acct-guide") || q("#guide-fab")
+  };
+  let active = false, steps = [], i = 0, prevFocus = null, raf = 0, dir = 1, opts = null;
+  const sessionSeen = new Set();
+  const keyOf = () => String(getRealEmail() || "").toLowerCase() || "guest";
+  const seen = () => sessionSeen.has(keyOf()) || introSeenLocal(keyOf(), introVersionNow);
+  const markSeen = () => {
+    sessionSeen.add(keyOf());
+    if (getRealEmail()) markIntroSeen();   // browser, dan server bila Audience bukan "Everyone"
+    else { try { localStorage.setItem(INTRO_SEEN_PREFIX + "guest", String(introVersionNow)); } catch (e){ /* penyimpanan dimatikan: cukup untuk sesi ini */ } }
+  };
+  // Langkah untuk penonton ini (sudah disaring role; saat Preview di editor memakai isian editor).
+  const build = () => introSteps().map(st => ({
+    ico: st.ico, title: st.title, html: st.html, wide: !st.target,
+    find: st.target ? (FIND[st.target] || (() => null)) : null
+  }));
+
+  function ensureLayer(){
+    if ($("guide-layer")) return;
+    const d = document.createElement("div");
+    d.id = "guide-layer";
+    d.innerHTML = `<div id="guide-block"></div><div id="guide-spot"></div>
+      <div id="guide-card" role="dialog" aria-modal="true" aria-live="polite" aria-labelledby="guide-title">
+        <div class="g-count" id="guide-count"></div><h4 id="guide-title"></h4><div class="g-body" id="guide-text"></div><div class="g-dots" id="guide-dots"></div>
+        <div class="g-actions"><button type="button" class="pic-btn" id="guide-skip">Skip</button>
+          <span><button type="button" class="pic-btn" id="guide-back">Back</button> <button type="button" class="pic-btn primary" id="guide-next">Next</button></span></div>
+      </div>`;
+    document.body.appendChild(d);
+  }
+  function place(){
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => {
+      if (!active) return;
+      const s = steps[i], t = s && s.find ? s.find() : null, spot = $("guide-spot"), card = $("guide-card"), layer = $("guide-layer");
+      if (!spot || !card || !layer) return;
+      const vw = window.innerWidth, vh = window.innerHeight, cw = card.offsetWidth, ch = card.offsetHeight;
+      layer.classList.toggle("has-spot", !!t);
+      card.classList.remove("g-below", "g-above");
+      if (!t){
+        spot.style.display = "none";
+        card.style.left = Math.max(12, (vw - cw) / 2) + "px"; card.style.top = Math.max(12, (vh - ch) / 2) + "px";
+        return;
+      }
+      const r = t.getBoundingClientRect(), pad = 6;
+      spot.style.display = "block";
+      spot.style.left = (r.left - pad) + "px"; spot.style.top = (r.top - pad) + "px";
+      spot.style.width = (r.width + pad * 2) + "px"; spot.style.height = (r.height + pad * 2) + "px";
+      if (vw <= 600) return;   // layar kecil: kartu menempel di bawah (CSS)
+      const gap = 14, below = vh - r.bottom - pad, above = r.top - pad;
+      let top, side = "";
+      if (below >= ch + gap + 8){ top = r.bottom + pad + gap; side = "g-below"; }
+      else if (above >= ch + gap + 8){ top = r.top - pad - gap - ch; side = "g-above"; }
+      else top = Math.max(12, vh - ch - 16);   // target besar: kartu di bagian bawah layar (tanpa panah)
+      const left = Math.min(Math.max(12, r.left + r.width / 2 - cw / 2), vw - cw - 12);
+      card.style.left = left + "px";
+      card.style.top = top + "px";
+      if (side){
+        card.classList.add(side);
+        card.style.setProperty("--ax", Math.min(Math.max(22, r.left + r.width / 2 - left), cw - 22) + "px");   // panah tepat di bawah / di atas tombol
+      }
+    });
+  }
+  function show(){
+    let guard = 0;
+    while (steps[i] && steps[i].find && !steps[i].find() && guard++ < 40) i += dir;   // target hilang -> lewati
+    if (i < 0) i = 0;
+    if (i >= steps.length){ finish(); return; }
+    const s = steps[i], t = s.find ? s.find() : null;
+    $("guide-card").classList.toggle("g-wide", !!s.wide);
+    $("guide-count").textContent = "Step " + (i + 1) + " of " + steps.length;
+    $("guide-title").textContent = (s.ico ? s.ico + " " : "") + s.title;
+    $("guide-text").innerHTML = s.html;
+    $("guide-text").scrollTop = 0;
+    $("guide-dots").innerHTML = steps.map((_, k) => `<span class="${k === i ? "on" : ""}"></span>`).join("");
+    $("guide-back").style.visibility = i === 0 ? "hidden" : "visible";
+    $("guide-next").textContent = i === steps.length - 1 ? "Finish" : "Next";
+    if (t){
+      const vh = window.innerHeight, r = t.getBoundingClientRect();
+      const reserve = window.innerWidth <= 600 ? $("guide-card").offsetHeight + 16 : 0;   // kartu di bawah layar kecil: target harus di atasnya
+      if (r.top < 8 || r.bottom > vh - 8 - reserve) t.scrollIntoView({ block: r.height > vh * 0.6 ? "start" : "center", behavior: "auto" });
+      if (reserve){ const r2 = t.getBoundingClientRect(); if (r2.bottom > vh - reserve) window.scrollBy(0, r2.bottom - (vh - reserve)); }
+    }
+    place();
+    $("guide-next").focus({ preventScroll: true });
+  }
+  function go(d){ dir = d < 0 ? -1 : 1; i += dir; if (i >= steps.length){ finish(); return; } show(); }
+  function onKey(e){
+    if (!active) return;
+    if (e.key === "Escape"){ e.preventDefault(); e.stopImmediatePropagation(); finish(); }
+    else if (e.key === "ArrowRight"){ e.preventDefault(); go(1); }
+    else if (e.key === "ArrowLeft"){ e.preventDefault(); go(-1); }
+    else if (e.key === "Tab"){
+      const f = Array.from($("guide-card").querySelectorAll("button")).filter(b => b.style.visibility !== "hidden");
+      if (!f.length) return;
+      const inCard = $("guide-card").contains(document.activeElement);
+      if (!inCard || (e.shiftKey && document.activeElement === f[0])){ e.preventDefault(); (e.shiftKey ? f[f.length - 1] : f[0]).focus(); }
+      else if (!e.shiftKey && document.activeElement === f[f.length - 1]){ e.preventDefault(); f[0].focus(); }
+    }
+  }
+  function finish(){
+    if (!active) return;
+    active = false;
+    const o = opts; opts = null;
+    if (!(o && o.preview)) markSeen();   // selesai atau dilewati = tidak muncul otomatis lagi (Preview dari editor tidak dihitung)
+    const l = $("guide-layer"); if (l) l.remove();
+    document.removeEventListener("keydown", onKey, true);
+    window.removeEventListener("resize", place);
+    window.removeEventListener("scroll", place, true);
+    if (prevFocus && document.contains(prevFocus)){ try { prevFocus.focus({ preventScroll: true }); } catch (e){} }
+    if (o && typeof o.onEnd === "function"){ try { o.onEnd(); } catch (e){} }
+  }
+  // start({ auto, preview, onEnd }) -> true bila tur dimulai. Preview: dipakai editor (memakai isian editor, tidak dicatat "sudah lihat").
+  function start(o){
+    if (active) return false;
+    opts = o || null;
+    steps = build().filter(s => !s.find || s.find());
+    if (!steps.length){
+      if (!(opts && (opts.auto || opts.preview))) alert("There are no tour steps for your role yet.");
+      opts = null;
+      return false;
+    }
+    active = true; i = 0; dir = 1;
+    prevFocus = document.activeElement;
+    ensureLayer();
+    window.scrollTo({ top: 0, behavior: "auto" });
+    document.addEventListener("keydown", onKey, true);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    show();
+    return true;
+  }
+
+  // Muncul otomatis untuk penerima: tunggu sampai halaman selesai dimuat, layar sign in tertutup, dan tidak ada jendela lain terbuka.
+  function ready(){
+    const gate = $("login-gate"); if (gate && vis(gate)) return false;
+    if (document.querySelector("#app .notice.loading") || !document.querySelector("#app .section")) return false;
+    if (document.querySelector(".modal-overlay.open, .gal-overlay.open")) return false;
+    if (getRealEmail() && !lastLoginOpts) return false;   // masuk dengan akun: tunggu bar akun selesai dimuat
+    return true;
+  }
+  function autoWatch(){
+    // Berjalan selama halaman terbuka (ringan: hanya mengecek tiap 0,8 detik). Dengan begitu pengguna baru yang lama di layar sign in,
+    // atau yang berganti akun tanpa memuat ulang halaman, tetap mendapat tur otomatis satu kali.
+    let okTicks = 0;
+    setInterval(() => {
+      if (active || !introAutoNow || seen()){ okTicks = 0; return; }
+      okTicks = ready() ? okTicks + 1 : 0;
+      if (okTicks >= 3){ okTicks = 0; if (!start({ auto: true })) sessionSeen.add(keyOf()); }   // 3 pengecekan berturut-turut (~2,4 detik)
+    }, 800);
+  }
+
+  // Tombol Welcome Tour: kiri bawah (untuk semua pengunjung) dan di bar akun (untuk semua role yang sudah sign in).
+  const fab = document.createElement("button");
+  fab.id = "guide-fab"; fab.type = "button"; fab.setAttribute("aria-label", "Open the Welcome Tour");
+  fab.innerHTML = `<span class="gq" aria-hidden="true">?</span>Welcome Tour`;
+  document.body.appendChild(fab);
+  document.addEventListener("click", (e) => {
+    if (e.target.closest && (e.target.closest("#guide-fab") || e.target.closest("#acct-guide"))){ start(); return; }
+    if (!active) return;
+    if (e.target.closest("#guide-skip")) finish();
+    else if (e.target.closest("#guide-back")) go(-1);
+    else if (e.target.closest("#guide-next")) go(1);
+  });
+  autoWatch();
+  return { start, finish, isActive: () => active };
+})();
 
 /* ---------- Settings (khusus Administrator): Role Policy, Master, Welcome Tour & aturan, Data Dosen ---------- */
 // Data dibaca / disimpan lewat server (adminSettingsGet, adminPolicySave, adminMasterSave, adminDosenSave); semuanya dicek
@@ -7282,6 +7532,7 @@ const AdminSettings = (() => {
 let introAdmin = { cfg: null, accounts: [] };
 
 const IA_AUDIENCES = [
+  ["all",      "Everyone (every role, including guests)"],
   ["leaders",  "Leaders only (Senior Manager, Manager, Section Head, Administrator)"],
   ["authpics", "Authorized PICs and Leaders"],
   ["pics",     "All PICs (Authorized and Registered) and Leaders"],
@@ -7357,6 +7608,8 @@ function renderIntroAdmin(){
         <li>A variable that is misspelled stays visible as typed. Use <b>Preview</b> to check.</li>
         <li>Drag a step by the &#8942;&#8942; handle, or use the arrow buttons, to change the order.</li>
         <li>"Show this step to" only hides the step for other roles. Do not put secrets in a step.</li>
+        <li>"Point to" chooses where the popup appears. If a person does not have that button (for example Settings is only for Administrators), the step is skipped for them. Pick "Nothing" to show the popup in the middle of the screen.</li>
+        <li>A middle-of-the-screen step with no role ticked is only sent to the people chosen in "Who gets the tour automatically?" (and Administrators). Tick roles to share it with others.</li>
       </ul>
     </details>`;
   const stepsHtml = cfg.steps.map((st, i) => `
@@ -7375,7 +7628,11 @@ function renderIntroAdmin(){
       </div>
       <div class="ia-roles"><span class="ia-roles-lbl">Show this step to:</span>
         ${IA_ROLES.map(r => `<label class="ia-chip"><input type="checkbox" data-ia-role="${r[0]}"${(st.roles || []).includes(r[0]) ? " checked" : ""}> ${escapeHtml(r[1])}</label>`).join("")}
-        <span class="ia-hint" style="margin:0">None checked = everyone who gets the intro</span>
+        <span class="ia-hint" style="margin:0">None checked = every role</span>
+      </div>
+      <div class="ia-roles"><span class="ia-roles-lbl">Point to:</span>
+        <select class="ia-target" style="width:auto;max-width:100%" aria-label="Part of the page this step points to">${TOUR_TARGETS.map(t => `<option value="${t[0]}"${(st.target || "") === t[0] ? " selected" : ""}>${escapeHtml(t[1])}</option>`).join("")}</select>
+        <span class="ia-hint" style="margin:0">The popup appears next to this part of the page, with an arrow.</span>
       </div>
       <textarea class="ia-body" rows="6" maxlength="3000" placeholder="Text of this step" aria-label="Text">${escapeHtml(st.body || "")}</textarea>
     </div>`).join("");
@@ -7383,11 +7640,12 @@ function renderIntroAdmin(){
     <h3>Edit Welcome Tour</h3>
     <div class="modal-sub">Administrator only</div>
 
-    <label class="ia-check"><input type="checkbox" id="ia-enabled"${cfg.enabled ? " checked" : ""}> <b>Turn on the popup</b> (shown automatically once to each recipient)</label>
+    <label class="ia-check"><input type="checkbox" id="ia-enabled"${cfg.enabled ? " checked" : ""}> <b>Open the tour automatically</b> the first time (shown once to each person below). The <b>Welcome Tour</b> button stays available for every role.</label>
 
     <div class="ia-field">
-      <label for="ia-audience"><b>Who gets the intro?</b></label>
+      <label for="ia-audience"><b>Who gets the tour automatically?</b></label>
       <select id="ia-audience">${IA_AUDIENCES.map(o => `<option value="${o[0]}"${cfg.audience === o[0] ? " selected" : ""}>${escapeHtml(o[1])}</option>`).join("")}</select>
+      <div class="ia-hint">With <b>Everyone</b>, the browser remembers who has seen the tour (per browser). The other choices remember it on the server, so it follows the person to any device.</div>
     </div>
     <div class="ia-field" id="ia-selected-wrap"${cfg.audience === "selected" ? "" : " hidden"}>
       <div class="ia-accs">${accHtml}</div>
@@ -7395,7 +7653,7 @@ function renderIntroAdmin(){
       <textarea id="ia-extra" rows="2">${escapeHtml(others)}</textarea>
     </div>
 
-    <label class="ia-check"><input type="checkbox" id="ia-showlink"${cfg.showLink ? " checked" : ""}> Include the spreadsheet link for recipients (Administrators always see it)</label>
+    <label class="ia-check"><input type="checkbox" id="ia-showlink"${cfg.showLink ? " checked" : ""}> Include the spreadsheet link for recipients (Administrators always see it; with <b>Everyone</b> only accounts that have a role, such as PIC, Task Partner or Leader, get it)</label>
 
     ${guideHtml}
 
@@ -7406,7 +7664,7 @@ function renderIntroAdmin(){
       <button type="button" class="intro-btn" data-ia-act="reset">Reset text to default</button>
     </div>
 
-    <label class="ia-check"><input type="checkbox" id="ia-reset"> Show it again to everyone, including people who already saw it</label>
+    <label class="ia-check"><input type="checkbox" id="ia-reset"> Show the tour again to everyone, including people who already saw it</label>
 
     <div class="ia-status" id="ia-status" role="status"></div>
     <div class="ia-prev ia-foot">
@@ -7425,7 +7683,8 @@ function collectIntroAdmin(){
     ico: el.querySelector(".ia-ico").value.trim(),
     title: el.querySelector(".ia-title").value.trim(),
     body: el.querySelector(".ia-body").value,
-    roles: Array.from(el.querySelectorAll("[data-ia-role]:checked")).map(x => x.getAttribute("data-ia-role"))
+    roles: Array.from(el.querySelectorAll("[data-ia-role]:checked")).map(x => x.getAttribute("data-ia-role")),
+    target: (el.querySelector(".ia-target") || {}).value || ""
   }));
   return {
     enabled: q("ia-enabled").checked,
@@ -7470,7 +7729,7 @@ async function saveIntroAdmin(){
     introVersionNow = d.config.version || 1;
     try { localStorage.removeItem(DATA_CACHE_KEY); } catch (e){}
     renderIntroAdmin();
-    introAdminStatus(resetSeen ? "Saved. Everyone will see the popup again." : "Saved.", true);
+    introAdminStatus(resetSeen ? "Saved. Everyone will see the tour again." : "Saved.", true);
   } catch (err){
     introAdminStatus(err.message || "Failed to save.", false);
     btn.disabled = false;
@@ -7503,7 +7762,14 @@ async function saveIntroAdmin(){
       introPreviewSteps = valid;
       introPreviewRole = (document.getElementById("ia-prole") || {}).value || "";
       if (!introSteps().length){ introPreviewSteps = null; introPreviewRole = ""; introAdminStatus("No step is shown to that role.", false); return; }
-      openLeaderIntro();
+      // Tutup editor sementara supaya tombol yang ditunjuk terlihat; editor dibuka lagi (isiannya tetap) saat tur selesai.
+      const ov = document.getElementById("intro-admin-overlay");
+      ov.classList.remove("open");
+      const reopen = () => { introPreviewSteps = null; introPreviewRole = ""; ov.classList.add("open"); };
+      if (!Guide.start({ preview: true, onEnd: reopen })){
+        reopen();
+        introAdminStatus("None of these steps can be shown right now: the parts of the page they point to are not visible for you.", false);
+      }
       return;
     }
     // Aksi di bawah mengubah daftar langkah: simpan dulu isian saat ini, ubah, lalu tampilkan ulang.
@@ -7513,7 +7779,7 @@ async function saveIntroAdmin(){
     introAdmin.cfg = Object.assign({}, introAdmin.cfg, c);
     const steps = introAdmin.cfg.steps;
     if (act === "del"){ if (steps.length > 1) steps.splice(i, 1); }
-    else if (act === "add" && steps.length < INTRO_MAX_STEPS) steps.push({ ico: "", title: "", body: "", roles: [] });
+    else if (act === "add" && steps.length < INTRO_MAX_STEPS) steps.push({ ico: "", title: "", body: "", roles: [], target: "" });
     else if (act === "reset"){
       if (!confirm("Replace all steps with the default text? Your current text will be lost.")) return;
       introAdmin.cfg.steps = INTRO_DEFAULT_STEPS.map(x => Object.assign({}, x));
@@ -8449,10 +8715,9 @@ function renderLoginInfo(opts){
   introViewer = { email: String(saved.email || ""), name: vName || String(opts.selfName || ""), role: realRoleText, roleKey: ownRole, job: opts.job || "" };
   Geo.preciseAfterLogin();   // setelah login: tawarkan (sekali) berbagi nama kota / kabupaten untuk catatan akses
 
-  // Welcome Tour: penerima intro (dan Administrator) bisa membuka ulang popup intro kapan saja.
-  if (opts.introTour && !opts.asPic){
-    parts.push(`<button type="button" class="acct-link" id="acct-intro">Welcome Tour</button>`);
-  }
+  // Welcome Tour: tur interaktif (popup menempel di tombol yang dijelaskan, Next / Back). Tampil untuk SEMUA role dan selalu bisa dibuka lagi.
+  // Teks perkenalan panjang (yang dulu muncul di tengah layar) tetap ada: dibuka dari langkah terakhir tur ("Read the full written introduction").
+  parts.push(`<button type="button" class="acct-link" id="acct-guide">Welcome Tour</button>`);
   // Edit Intro: hanya Administrator asli -- atur aktif/nonaktif, isi popup, dan siapa penerimanya.
   if (opts.introAdmin){
     parts.push(`<button type="button" class="acct-link" id="acct-intro-admin">Edit Intro</button>`);
@@ -8580,7 +8845,7 @@ function extraFromServer(d){
     policy: d.policy || {},
     partnerSheets: d.partnerSheets || [], canAddPartner: !!d.canAddPartner, canManageOff: !!d.canManageOff, canManageShift: !!d.canManageShift, selfName: d.selfName || "",
     introSheetUrl: d.introSheetUrl || "", introAuto: !!d.introAuto, introTour: !!d.introTour,
-    introSteps: Array.isArray(d.introSteps) ? d.introSteps : [], introVersion: Number(d.introVersion) || 1
+    introSteps: Array.isArray(d.introSteps) ? d.introSteps : [], introAudience: d.introAudience || "", introVersion: Number(d.introVersion) || 1
   };
 }
 

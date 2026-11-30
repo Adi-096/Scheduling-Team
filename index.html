@@ -10656,6 +10656,19 @@ async function main(){
     if(v==='en'){ setCookie(''); location.reload(); return; }
     setCookie(v); load(v);
   });
+  // Data dari sheet (inisial, nama, jabatan, task, deskripsi) jangan ikut diterjemahkan.
+  var NT='.dp, .pic-name, .task, .task-desc, .task-desc-ro, .pt-name, .pt-meta, .tm-chip, .acct-role, .login-role-echo';
+  function mark(root){
+    try{
+      if(root.nodeType!==1) return;
+      if(root.matches&&root.matches(NT)){ root.classList.add('notranslate'); root.setAttribute('translate','no'); }
+      root.querySelectorAll(NT).forEach(function(n){ n.classList.add('notranslate'); n.setAttribute('translate','no'); });
+    }catch(e){}
+  }
+  mark(document.body);
+  new MutationObserver(function(ms){
+    ms.forEach(function(m){ m.addedNodes.forEach(mark); });
+  }).observe(document.body,{childList:true,subtree:true});
   var p=getPref();
   sel.value=p;
   if(p!=='en'){ setCookie(p); load(p); }

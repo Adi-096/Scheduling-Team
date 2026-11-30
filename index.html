@@ -1475,7 +1475,8 @@
   /* ===== Language switcher (Google Translate) ===== */
   #google_translate_element{ position:absolute;left:-9999px;top:0;width:1px;height:1px;overflow:hidden; }
   .goog-te-banner-frame, .goog-te-banner-frame.skiptranslate, iframe.goog-te-banner-frame, .VIpgJd-ZVi9od-ORHb-OEVmcd, .VIpgJd-ZVi9od-aZ2wEe-wOHMyf{ display:none!important; }
-  body{ top:0!important; position:static!important; }
+  body{ top:0!important; position:static!important; min-height:100vh!important; background-repeat:no-repeat!important; background-attachment:fixed!important; }
+  html{ min-height:100%; }
   .goog-tooltip, .goog-tooltip:hover{ display:none!important; }
   .goog-text-highlight{ background:none!important; box-shadow:none!important; }
   #goog-gt-tt, .goog-te-balloon-frame{ display:none!important; }
@@ -10657,7 +10658,7 @@ async function main(){
     setCookie(v); load(v);
   });
   // Data dari sheet (inisial, nama, jabatan, task, deskripsi) jangan ikut diterjemahkan.
-  var NT='.dp, .pic-name, .task, .task-desc, .task-desc-ro, .pt-name, .pt-meta, .tm-chip, .acct-role, .login-role-echo';
+  var NT='.dp, .pic-name, .task, .task-desc, .task-desc-ro, .pt-name, .pt-meta, .tm-chip, .acct-role, .login-role-echo, .pinned-link, .pic-li-main a, .tab-btn, .subtab-btn, .sub-tab, .hero-title';
   function mark(root){
     try{
       if(root.nodeType!==1) return;

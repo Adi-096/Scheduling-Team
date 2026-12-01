@@ -528,6 +528,11 @@
   #guide-card .g-dots{ display:flex;gap:5px;margin:12px 0 0; }
   #guide-card .g-dots span{ width:7px;height:7px;border-radius:50%;background:var(--line); }
   #guide-card .g-dots span.on{ background:#1B9AD6;width:18px;border-radius:4px; }
+  #guide-card .g-dots button.g-dot{ appearance:none;border:0;padding:0;margin:0;width:11px;height:11px;border-radius:50%;background:var(--line);cursor:pointer;transition:transform .12s,background .12s; }
+  #guide-card .g-dots button.g-dot:hover{ background:#7fc3e8;transform:scale(1.25); }
+  #guide-card .g-dots button.g-dot:focus-visible{ outline:2px solid #1B9AD6;outline-offset:2px; }
+  #guide-card .g-dots button.g-dot.on{ background:#1B9AD6;width:22px;border-radius:6px; }
+  #guide-card.g-busy .g-dots{ pointer-events:none; }
   #guide-card .g-actions{ display:flex;gap:8px;justify-content:space-between;align-items:center;margin-top:12px; }
   /* Panah kecil di kartu: menunjuk ke tombol yang sedang dijelaskan */
   #guide-card::before{ content:"";display:none;position:absolute;left:var(--ax,50%);width:14px;height:14px;background:var(--surface);transform:translateX(-50%) rotate(45deg); }
@@ -7046,12 +7051,21 @@ function introStepVisible(st, roleKey){
   const roles = Array.isArray(st.roles) ? st.roles : [];
   return !roles.length || (!!roleKey && roles.includes(roleKey));
 }
+// Langkah buatan Administrator yang "Point to"-nya kosong: tebak bagian halaman dari judulnya, supaya popup muncul di dekat fiturnya.
+function introGuessTarget(title){
+  const t = String(title || "").toLowerCase();
+  const map = [["welcome tour","tourbtn"],["welcome","acctbar"],["our links","links"],["our team","team"],["view profile","profile"],["profile","profile"],
+    ["on going","ongoing"],["request","requests"],["schedule","schedules"],["task partner","partners"],["partner","partners"],
+    ["view as","roleswitch"],["settings","settings"],["career","tabs"],["section","subtabs"]];
+  for (const [k, v] of map) if (t.includes(k)) return v;
+  return "";
+}
 function introSteps(){
   const src = introPreviewSteps || (introCustom.length ? introCustom : INTRO_DEFAULT_STEPS);
   const filterAll = !!introPreviewSteps && !introPreviewRole;
   const role = introPreviewSteps ? introPreviewRole : (introViewer && introViewer.roleKey);
   return src.filter(st => filterAll || introStepVisible(st, role))
-            .map(st => ({ ico: st.ico || "", title: introSub(st.title || ""), html: introBodyHtml(st.body), target: st.target || "" }));
+            .map(st => ({ ico: st.ico || "", title: introSub(st.title || ""), html: introBodyHtml(st.body), target: st.target || (introPreviewSteps ? "" : introGuessTarget(st.title)) }));
 }
 
 function renderLeaderIntro(){
@@ -7305,7 +7319,7 @@ const Guide = (() => {
     $("guide-title").textContent = (s.ico ? s.ico + " " : "") + s.title;
     $("guide-text").innerHTML = s.html;
     $("guide-text").scrollTop = 0;
-    $("guide-dots").innerHTML = steps.map((_, k) => `<span class="${k === i ? "on" : ""}"></span>`).join("");
+    $("guide-dots").innerHTML = steps.map((st, k) => `<button type="button" class="g-dot${k === i ? " on" : ""}" data-gstep="${k}" title="Step ${k + 1}: ${escapeHtml(st.title)}" aria-label="Go to step ${k + 1}: ${escapeHtml(st.title)}"${k === i ? ' aria-current="step"' : ""}></button>`).join("");
     $("guide-back").style.visibility = i === 0 ? "hidden" : "visible";
     $("guide-next").textContent = i === steps.length - 1 ? "Finish" : "Next";
     if (t){
@@ -7318,6 +7332,11 @@ const Guide = (() => {
     $("guide-card").classList.remove("g-busy");
     place();
     $("guide-next").focus({ preventScroll: true });
+  }
+  function jump(k){
+    if (busy || k === i || k < 0 || k >= steps.length) return;
+    dir = k > i ? 1 : -1; i = k;
+    show();
   }
   function go(d){
     if (busy) return;
@@ -7403,6 +7422,7 @@ const Guide = (() => {
     if (e.target.closest("#guide-skip")) finish();
     else if (e.target.closest("#guide-back")) go(-1);
     else if (e.target.closest("#guide-next")) go(1);
+    else if (e.target.closest("[data-gstep]")) jump(Number(e.target.closest("[data-gstep]").getAttribute("data-gstep")));
   });
   autoWatch();
   return { start, finish, isActive: () => active };

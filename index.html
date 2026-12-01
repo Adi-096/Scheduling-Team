@@ -10667,8 +10667,28 @@ async function main(){
     }catch(e){}
   }
   mark(document.body);
+  // Konten yang dirender belakangan (setelah data sheet dimuat) tidak selalu ikut diterjemahkan Google,
+  // jadi setelah DOM tenang kita minta terjemahan diulang.
+  var retTimer=null, cooldownUntil=0;
+  function retranslate(){
+    var lang=sel.value, c=document.querySelector('.goog-te-combo');
+    if(lang==='en'||!c) return;
+    cooldownUntil=Date.now()+2500;
+    c.value=''; c.dispatchEvent(new Event('change'));
+    setTimeout(function(){ c.value=lang; c.dispatchEvent(new Event('change')); cooldownUntil=Date.now()+2500; },150);
+  }
   new MutationObserver(function(ms){
-    ms.forEach(function(m){ m.addedNodes.forEach(mark); });
+    var real=false;
+    ms.forEach(function(m){
+      m.addedNodes.forEach(function(n){
+        mark(n);
+        if(n.nodeType===1 && n.tagName!=='FONT' && n.id!=='lang-fab' && !n.closest('#lang-fab, #google_translate_element, .skiptranslate') && (n.textContent||'').trim()) real=true;
+      });
+    });
+    if(real && sel.value!=='en' && Date.now()>cooldownUntil){
+      clearTimeout(retTimer);
+      retTimer=setTimeout(function(){ if(Date.now()>cooldownUntil) retranslate(); },900);
+    }
   }).observe(document.body,{childList:true,subtree:true});
   var p=getPref();
   sel.value=p;

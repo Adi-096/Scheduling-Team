@@ -8612,7 +8612,7 @@ function renderReviewModal(){
   const monitorItems = reviewMonitor.map(q => `
     <div class="review-item monitor-item">
       <div class="profile-sec">Pengajuan Perubahan Peminatan &middot; ${escapeHtml(q.stageLabel || "")}</div>
-      <div class="who">Row ${escapeHtml(q.row)} &middot; PIC Penjadwalan: ${escapeHtml(q.pic)} &middot; PIC Permohonan: ${escapeHtml(q.reg)}</div>
+      <div class="who">Row ${escapeHtml(String(q.row))} &middot; PIC Penjadwalan: ${escapeHtml(q.pic)} &middot; PIC Permohonan: ${escapeHtml(q.reg)}</div>
       ${(q.info || []).map(x => `<div class="txt"><span style="opacity:.65">${escapeHtml(x.l)}:</span> ${escapeHtml(x.v)}</div>`).join("")}
       <div class="profile-lbl">Please fill in</div>
       <div class="txt">${escapeHtml((q.fill || []).join(", "))}</div>

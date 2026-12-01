@@ -7051,21 +7051,12 @@ function introStepVisible(st, roleKey){
   const roles = Array.isArray(st.roles) ? st.roles : [];
   return !roles.length || (!!roleKey && roles.includes(roleKey));
 }
-// Langkah buatan Administrator yang "Point to"-nya kosong: tebak bagian halaman dari judulnya, supaya popup muncul di dekat fiturnya.
-function introGuessTarget(title){
-  const t = String(title || "").toLowerCase();
-  const map = [["welcome tour","tourbtn"],["welcome","acctbar"],["our links","links"],["our team","team"],["view profile","profile"],["profile","profile"],
-    ["on going","ongoing"],["request","requests"],["schedule","schedules"],["task partner","partners"],["partner","partners"],
-    ["view as","roleswitch"],["settings","settings"],["career","tabs"],["section","subtabs"]];
-  for (const [k, v] of map) if (t.includes(k)) return v;
-  return "";
-}
 function introSteps(){
   const src = introPreviewSteps || (introCustom.length ? introCustom : INTRO_DEFAULT_STEPS);
   const filterAll = !!introPreviewSteps && !introPreviewRole;
   const role = introPreviewSteps ? introPreviewRole : (introViewer && introViewer.roleKey);
   return src.filter(st => filterAll || introStepVisible(st, role))
-            .map(st => ({ ico: st.ico || "", title: introSub(st.title || ""), html: introBodyHtml(st.body), target: st.target || (introPreviewSteps ? "" : introGuessTarget(st.title)) }));
+            .map(st => ({ ico: st.ico || "", title: introSub(st.title || ""), html: introBodyHtml(st.body), target: st.target || "" }));
 }
 
 function renderLeaderIntro(){
@@ -8438,6 +8429,7 @@ const LOGIN_CARD_FALLBACK = ["email", "role", "code", "unit"];   // dipakai kala
 let reviewReqs = [];          // usulan Task Description yang menunggu keputusan akun ini (dari server)
 let reviewSwaps = [];         // pengajuan tukar Off / shift yang menunggu jawaban akun ini (dari server)
 let reviewResults = [];       // hasil pengajuan milik akun ini (disetujui / ditolak / dibatalkan), dari server
+let reviewMonitor = [];       // tugas pendataan Pengajuan Perubahan Peminatan untuk akun ini (spreadsheet monitoring), dari server
 let reviewInfo = [];          // pemberitahuan hanya-lihat (Authorized PIC / Section Head), dari server
 let reviewAdminNew = [];      // Administrator: semua pengajuan baru di semua section (kunci saja), dari server
 const RESULTS_SEEN_PREFIX = "srscSeenResults:";
@@ -8474,7 +8466,7 @@ function markAdminSeen(){   // semua pengajuan yang sedang tampil di tab "All re
     localStorage.setItem(RESULTS_SEEN_PREFIX + String(getRealEmail() || "").toLowerCase(), JSON.stringify(Array.from(seen).slice(-600)));
   } catch (e){ /* penyimpanan browser dimatikan: tidak berbahaya */ }
 }
-const reviewTotal = () => reviewReqs.length + reviewSwaps.length + resultsUnseen().length + infoUnseen().length + adminNewUnseen().length;   // angka pada badge Requests
+const reviewTotal = () => reviewMonitor.length + reviewReqs.length + reviewSwaps.length + resultsUnseen().length + infoUnseen().length + adminNewUnseen().length;   // angka pada badge Requests
 let lastLoginOpts = null;     // opsi terakhir renderLoginInfo, untuk menggambar ulang login card
 let reviewBusy = false;
 let reviewTimer = null;
@@ -8497,11 +8489,12 @@ async function refreshReviewRequests(){
     if (!d || !d.ok) return;
     const sig = (arr) => arr.map(x => (x.kind || "desc") + x.id + ":" + (x.stage || 1)).join("|");
     const rsig = (arr) => arr.map(x => x.key).join("|");
-    const changed = sig((d.requests || []).concat(d.swaps || [])) !== sig(reviewReqs.concat(reviewSwaps)) || rsig(d.results || []) !== rsig(reviewResults) || rsig(d.info || []) !== rsig(reviewInfo) || rsig(d.adminNew || []) !== rsig(reviewAdminNew);
+    const changed = sig((d.requests || []).concat(d.swaps || [])) !== sig(reviewReqs.concat(reviewSwaps)) || rsig(d.results || []) !== rsig(reviewResults) || rsig(d.info || []) !== rsig(reviewInfo) || rsig(d.adminNew || []) !== rsig(reviewAdminNew) || (d.monitor || []).map(x => x.key + ":" + x.stage).join("|") !== reviewMonitor.map(x => x.key + ":" + x.stage).join("|");
     reviewReqs = d.requests || [];
     reviewSwaps = d.swaps || [];
     reviewResults = d.results || [];
     reviewInfo = d.info || [];
+    reviewMonitor = d.monitor || [];
     reviewAdminNew = d.adminNew || [];
     if (changed){
       reviewBadgeSync();
@@ -8616,13 +8609,23 @@ function renderReviewModal(){
       </div>
     </div>`;
   }).join("");
+  const monitorItems = reviewMonitor.map(q => `
+    <div class="review-item monitor-item">
+      <div class="profile-sec">Pengajuan Perubahan Peminatan &middot; ${escapeHtml(q.stageLabel || "")}</div>
+      <div class="who">Row ${escapeHtml(q.row)} &middot; PIC Penjadwalan: ${escapeHtml(q.pic)} &middot; PIC Permohonan: ${escapeHtml(q.reg)}</div>
+      ${(q.info || []).map(x => `<div class="txt"><span style="opacity:.65">${escapeHtml(x.l)}:</span> ${escapeHtml(x.v)}</div>`).join("")}
+      <div class="profile-lbl">Please fill in</div>
+      <div class="txt">${escapeHtml((q.fill || []).join(", "))}</div>
+      <div class="review-actions"><a class="pic-btn primary" href="${escapeHtml(q.url)}" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block">Open row in spreadsheet</a></div>
+    </div>`).join("");
   const mineHtml = `
+    ${monitorItems ? `<div class="profile-lbl" style="margin-top:12px">Data entry waiting for you (disappears once the columns are filled)</div>${monitorItems}` : ""}
     ${resultItems ? `<div class="profile-lbl" style="margin-top:12px">Updates on your requests</div>${resultItems}<div class="off-btns"><button type="button" class="profile-mini" data-results-act="read">Got it</button></div>` : ""}
     ${swapItems ? `<div class="profile-lbl" style="margin-top:12px">Swap requests waiting for your answer</div>${swapItems}` : ""}
     ${infoItems ? `<div class="profile-lbl" style="margin-top:16px">For your information (view only)</div>${infoItems}<div class="off-btns"><button type="button" class="profile-mini" data-results-act="read">Got it</button></div>` : ""}
     ${histItems ? `<div class="profile-lbl" style="margin-top:18px">History (last 30 days)</div>${histItems}` : ""}
     ${items ? `${swapItems ? `<div class="profile-lbl" style="margin-top:16px">Task Description requests</div>` : ""}${items}` : ""}
-    ${(items || swapItems || resultItems || infoItems || histItems) ? "" : `<div class="review-empty">Nothing here yet. New requests and updates will appear here.</div>`}`;
+    ${(monitorItems || items || swapItems || resultItems || infoItems || histItems) ? "" : `<div class="review-empty">Nothing here yet. New requests and updates will appear here.</div>`}`;
   const adm = isAdminReview();
   box.innerHTML = `<h3 class="review-title">Requests</h3>
     ${adm ? `<div class="st-tabs" style="justify-content:center;border:none;margin:6px 0 0;padding-bottom:0">

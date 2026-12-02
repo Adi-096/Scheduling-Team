@@ -8630,18 +8630,23 @@ function renderReviewModal(){
     else inp = `<input type="text" id="${id}" data-mon-col="${escapeHtml(f.c)}" maxlength="500" placeholder="${f.req ? "" : "Leave empty if none (saved as -)"}">`;
     return `<div style="margin-top:8px">${lbl}${inp}</div>`;
   };
-  // Data pengajuan ditampilkan sebagai tabel ringkas: isian pendek berpasangan (2 per baris), isian panjang selebar baris.
+  // Data pengajuan ditampilkan sebagai tabel ringkas dengan susunan tetap. PIC Permohonan tidak ditampilkan (sudah ada di judul kartu).
+  // Isian yang tidak dikenal tetap muncul, satu baris penuh di bagian bawah.
+  const MON_INFO_LAYOUT = [[/kategori/i], [/binusian/i, /student/i], [/^(name|nama)\b/i], [/program/i], [/gpa|ipk/i, /sks/i], [/saat ini/i], [/diajukan/i]];
   const monInfoTable = (info) => {
-    const short = (x) => String(x.v == null ? "" : x.v).length <= 24 && !/nama|name|peminatan|kelas/i.test(x.l);
+    const items = (info || []).filter(x => !/pic\s*permohonan/i.test(x.l));
+    const used = new Set();
+    const pick = (re) => { const i = items.findIndex((x, k) => !used.has(k) && re.test(x.l)); if (i < 0) return null; used.add(i); return items[i]; };
     const lbl = (l) => /yang diajukan/i.test(l) ? "Diajukan" : /saat ini/i.test(l) ? "Saat ini" : l;
     const L = (x) => `<td class="l">${escapeHtml(lbl(x.l))}</td>`;
     const V = (x, span) => `<td${span ? ` colspan="${span}"` : ""}>${escapeHtml(x.v)}</td>`;
     let rows = "";
-    for (let i = 0; i < info.length; i++){
-      const a = info[i], b = info[i + 1];
-      if (short(a) && b && short(b)){ rows += `<tr>${L(a)}${V(a)}${L(b)}${V(b)}</tr>`; i++; }
-      else rows += `<tr>${L(a)}${V(a, 3)}</tr>`;
-    }
+    MON_INFO_LAYOUT.forEach(group => {
+      const got = group.map(pick).filter(Boolean);
+      if (got.length === 2) rows += `<tr>${L(got[0])}${V(got[0])}${L(got[1])}${V(got[1])}</tr>`;
+      else got.forEach(x => { rows += `<tr>${L(x)}${V(x, 3)}</tr>`; });
+    });
+    items.forEach((x, k) => { if (!used.has(k)) rows += `<tr>${L(x)}${V(x, 3)}</tr>`; });
     return rows ? `<table class="mon-info"><tbody>${rows}</tbody></table>` : "";
   };
   const monitorItems = reviewMonitor.map(q => {

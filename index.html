@@ -8619,7 +8619,7 @@ function renderReviewModal(){
     let inp;
     if (f.type === "select") inp = `<select id="${id}" data-mon-col="${escapeHtml(f.c)}"><option value="">- choose -</option>${(f.options || []).map(o => `<option value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join("")}</select>`;
     else if (f.type === "date") inp = `<input type="date" id="${id}" data-mon-col="${escapeHtml(f.c)}" value="${todayIso()}">`;
-    else inp = `<input type="text" id="${id}" data-mon-col="${escapeHtml(f.c)}" maxlength="500" placeholder="${f.req ? "" : "Leave empty if none"}">`;
+    else inp = `<input type="text" id="${id}" data-mon-col="${escapeHtml(f.c)}" maxlength="500" placeholder="${f.req ? "" : "Leave empty if none (saved as -)"}">`;
     return `<div style="margin-top:8px">${lbl}${inp}</div>`;
   };
   const monitorItems = reviewMonitor.map(q => `

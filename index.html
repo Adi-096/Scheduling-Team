@@ -459,6 +459,10 @@
   .monitor-item select, .monitor-item input[type="date"], .monitor-item input[type="text"]{ width:100%;box-sizing:border-box;padding:9px 11px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff;color:inherit; }
   .monitor-item select:focus, .monitor-item input:focus{ outline:none;border-color:var(--accent); }
   .monitor-item .review-actions{ display:flex;flex-wrap:wrap;gap:8px;margin-top:14px; }
+  .mon-info{ width:100%;border-collapse:collapse;margin:8px 0 10px;font-size:13px;line-height:1.4; }
+  .mon-info td{ border:1px solid var(--line);padding:5px 8px;vertical-align:top;color:var(--ink);word-break:break-word; }
+  .mon-info td.l{ background:var(--surface-soft);color:var(--ink);opacity:.8;white-space:nowrap;width:1%;font-size:12px; }
+  @media (max-width:480px){ .mon-info{ font-size:12.5px; } .mon-info td{ padding:4px 6px; } .mon-info td.l{ white-space:normal;width:22%; } }
   .review-actions{ display:flex;gap:8px;flex-wrap:wrap;margin-top:10px; }
   .review-actions .pic-btn{ flex:1 1 110px; }
   .review-actions .reject{ color:#B3401F;border-color:#B3401F; }
@@ -8626,13 +8630,27 @@ function renderReviewModal(){
     else inp = `<input type="text" id="${id}" data-mon-col="${escapeHtml(f.c)}" maxlength="500" placeholder="${f.req ? "" : "Leave empty if none (saved as -)"}">`;
     return `<div style="margin-top:8px">${lbl}${inp}</div>`;
   };
+  // Data pengajuan ditampilkan sebagai tabel ringkas: isian pendek berpasangan (2 per baris), isian panjang selebar baris.
+  const monInfoTable = (info) => {
+    const short = (x) => String(x.v == null ? "" : x.v).length <= 24 && !/nama|name|peminatan|kelas/i.test(x.l);
+    const lbl = (l) => /yang diajukan/i.test(l) ? "Diajukan" : /saat ini/i.test(l) ? "Saat ini" : l;
+    const L = (x) => `<td class="l">${escapeHtml(lbl(x.l))}</td>`;
+    const V = (x, span) => `<td${span ? ` colspan="${span}"` : ""}>${escapeHtml(x.v)}</td>`;
+    let rows = "";
+    for (let i = 0; i < info.length; i++){
+      const a = info[i], b = info[i + 1];
+      if (short(a) && b && short(b)){ rows += `<tr>${L(a)}${V(a)}${L(b)}${V(b)}</tr>`; i++; }
+      else rows += `<tr>${L(a)}${V(a, 3)}</tr>`;
+    }
+    return rows ? `<table class="mon-info"><tbody>${rows}</tbody></table>` : "";
+  };
   const monitorItems = reviewMonitor.map(q => {
     const hasForm = (q.fields || []).length > 0;
     return `
     <div class="review-item monitor-item" data-mon-key="${escapeHtml(q.key)}" data-mon-stage="${escapeHtml(String(q.stage))}">
       <div class="profile-sec">Pengajuan Perubahan Peminatan &middot; ${escapeHtml(q.stageLabel || "")}</div>
       <div class="who">Row ${escapeHtml(String(q.row))} &middot; PIC Course Scheduling: ${escapeHtml(q.pic)} &middot; PIC Permohonan: ${escapeHtml(q.reg)}</div>
-      ${(q.info || []).map(x => `<div class="txt"><span style="opacity:.65">${escapeHtml(x.l)}:</span> ${escapeHtml(x.v)}</div>`).join("")}
+      ${monInfoTable(q.info || [])}
       ${hasForm ? `<div class="profile-sec" style="margin-top:12px">Your answer (saved straight into the spreadsheet)</div>
       ${(q.fields || []).filter(f => !f.auto).map(monField).join("")}
       ${(q.fields || []).some(f => f.auto) ? `<div class="txt" style="opacity:.7;margin-top:8px">The date (${escapeHtml((q.fields || []).filter(f => f.auto).map(f => f.label).join("; "))}) is filled in automatically when you save.</div>` : ""}`

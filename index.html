@@ -466,6 +466,9 @@
   .mon-info td{ word-break:break-word; }
   .mon-info td.w{ min-width:150px; }
   .mon-info td.n{ white-space:nowrap; }
+  .mon-info td.in select, .mon-info td.in input{ width:100%;min-width:130px;box-sizing:border-box;font-size:12.5px;padding:5px 6px; }
+  .mon-info td.in.t input{ min-width:190px; }
+  .mon-info td a{ white-space:nowrap; }
   .review-actions{ display:flex;gap:8px;flex-wrap:wrap;margin-top:10px; }
   .review-actions .pic-btn{ flex:1 1 110px; }
   .review-actions .reject{ color:#B3401F;border-color:#B3401F; }
@@ -8624,54 +8627,57 @@ function renderReviewModal(){
     </div>`;
   }).join("");
   const todayIso = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
-  const monField = (f) => {
-    const id = "mon-" + f.c;
-    const lbl = `<label class="profile-lbl" for="${id}" style="display:block">${escapeHtml(f.label)}${f.req ? ' <span style="color:#B3261E">*</span>' : ' <span style="opacity:.6">(optional)</span>'}</label>`;
-    let inp;
-    if (f.type === "select") inp = `<select id="${id}" data-mon-col="${escapeHtml(f.c)}"><option value="">- choose -</option>${(f.options || []).map(o => `<option value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join("")}</select>`;
-    else if (f.type === "date") inp = `<input type="date" id="${id}" data-mon-col="${escapeHtml(f.c)}" value="${todayIso()}">`;
-    else inp = `<input type="text" id="${id}" data-mon-col="${escapeHtml(f.c)}" maxlength="500" placeholder="${f.req ? "" : "Leave empty if none (saved as -)"}">`;
-    return `<div style="margin-top:8px">${lbl}${inp}</div>`;
+  // Isian di dalam sel tabel (satu per mahasiswa). Jenis isian mengikuti data dari server: select / date / text.
+  const monCell = (f) => {
+    const c = escapeHtml(f.c);
+    if (f.type === "select") return `<select data-mon-col="${c}"><option value="">- choose -</option>${(f.options || []).map(o => `<option value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join("")}</select>`;
+    if (f.type === "date") return `<input type="date" data-mon-col="${c}" value="${todayIso()}">`;
+    return `<input type="text" data-mon-col="${c}" maxlength="500" placeholder="${f.req ? "" : "-"}">`;
   };
   // Tombol + keterangan "Send email to jurusan" (hanya bila tahap itu mengaktifkannya).
   const monMailNote = (q) => q.canMail ? `<div class="txt" style="opacity:.75;margin-top:8px">${q.mailedAt ? "Email sent to " + escapeHtml(q.mailedTo || "jurusan") + " on " + escapeHtml(q.mailedAt) + "." : "Email to jurusan has not been sent yet."}</div>` : "";
   const monMailBtn = (q, primary) => q.canMail ? `<button type="button" class="pic-btn${primary && !q.mailedAt ? " primary" : ""}" data-mon-mail="1">${q.mailedAt ? "Resend email to jurusan" : "Send email to jurusan"}</button>` : "";
-  // Data pengajuan ditampilkan sebagai tabel ringkas dengan susunan tetap. PIC Permohonan tidak ditampilkan (sudah ada di judul kartu).
-  // Isian yang tidak dikenal tetap muncul, satu baris penuh di bagian bawah.
-  // Data pengajuan sebagai tabel memanjang ke samping: satu baris judul + satu baris data. PIC Permohonan tidak ditampilkan (sudah ada di judul kartu).
-  // Isian yang tidak dikenal tetap muncul sebagai kolom di ujung kanan.
+  // Pengajuan dengan tahap dan PIC Permohonan yang sama digabung dalam SATU kartu: satu tabel, satu baris per mahasiswa.
+  // Untuk tahap yang berisi formulir, isian (status, keterangan, dst.) menjadi kolom di baris mahasiswanya.
   const MON_INFO_ORDER = [/kategori/i, /binusian/i, /student/i, /^(name|nama)\b/i, /program/i, /gpa|ipk/i, /sks/i, /saat ini/i, /diajukan/i];
-  const monInfoTable = (info) => {
-    const items = (info || []).filter(x => !/pic\s*permohonan/i.test(x.l));
-    const used = new Set(), cols = [];
-    MON_INFO_ORDER.forEach(re => { const i = items.findIndex((x, k) => !used.has(k) && re.test(x.l)); if (i >= 0){ used.add(i); cols.push(items[i]); } });
-    items.forEach((x, k) => { if (!used.has(k)) cols.push(x); });
-    if (!cols.length) return "";
-    const lbl = (l) => /yang diajukan/i.test(l) ? "Diajukan" : /saat ini/i.test(l) ? "Saat ini" : l;
-    const cls = (x) => /^(name|nama)\b|saat ini|diajukan|kategori/i.test(x.l) ? "w" : /id$|gpa|ipk|sks/i.test(x.l) ? "n" : "";
-    return `<div class="mon-info-wrap"><table class="mon-info"><thead><tr>${cols.map(x => `<th>${escapeHtml(lbl(x.l))}</th>`).join("")}</tr></thead>` +
-      `<tbody><tr>${cols.map(x => `<td${cls(x) ? ` class="${cls(x)}"` : ""}>${escapeHtml(x.v)}</td>`).join("")}</tr></tbody></table></div>`;
+  const monLbl = (l) => /yang diajukan/i.test(l) ? "Diajukan" : /saat ini/i.test(l) ? "Saat ini" : l;
+  const monCls = (l) => /^(name|nama)\b|saat ini|diajukan|kategori/i.test(l) ? "w" : /id$|gpa|ipk|sks/i.test(l) ? "n" : "";
+  const monInfoLabels = (list) => {
+    const labels = [];
+    list.forEach(q => (q.info || []).forEach(x => { if (!/pic\s*permohonan/i.test(x.l) && !labels.includes(x.l)) labels.push(x.l); }));
+    const rank = (l) => { const i = MON_INFO_ORDER.findIndex(re => re.test(l)); return i < 0 ? 99 : i; };
+    return labels.map((l, i) => ({ l, i })).sort((a, b) => rank(a.l) - rank(b.l) || a.i - b.i).map(x => x.l);
   };
-  const monitorItems = reviewMonitor.map(q => {
-    const hasForm = (q.fields || []).length > 0;
-    return `
-    <div class="review-item monitor-item" data-mon-key="${escapeHtml(q.key)}" data-mon-stage="${escapeHtml(String(q.stage))}">
-      <div class="profile-sec">Pengajuan Perubahan Peminatan &middot; ${escapeHtml(q.stageLabel || "")}</div>
-      <div class="who">Row ${escapeHtml(String(q.row))} &middot; PIC Course Scheduling: ${escapeHtml(q.pic)} &middot; PIC Permohonan: ${escapeHtml(q.reg)}</div>
-      ${monInfoTable(q.info || [])}
-      ${hasForm ? `<div class="profile-sec" style="margin-top:12px">Your answer (saved straight into the spreadsheet)</div>
-      ${(q.fields || []).filter(f => !f.auto).map(monField).join("")}
-      ${(q.fields || []).some(f => f.auto) ? `<div class="txt" style="opacity:.7;margin-top:8px">The date (${escapeHtml((q.fields || []).filter(f => f.auto).map(f => f.label).join("; "))}) is filled in automatically when you save.</div>` : ""}`
+  const monitorItems = (() => {
+    const groups = new Map();
+    reviewMonitor.forEach(q => { const k = q.stage + "|" + String(q.reg || "").toLowerCase(); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(q); });
+    return Array.from(groups.values()).sort((a, b) => Number(a[0].stage) - Number(b[0].stage)).map(list => {
+      list.sort((a, b) => Number(a.row) - Number(b.row));
+      const q0 = list[0], hasForm = (q0.fields || []).length > 0;
+      const labels = monInfoLabels(list), fcols = (q0.fields || []).filter(f => !f.auto);
+      const multiPic = new Set(list.map(q => q.pic)).size > 1;
+      const head = (multiPic ? "<th>PIC Penjadwalan</th>" : "") + labels.map(l => `<th>${escapeHtml(monLbl(l))}</th>`).join("") +
+        fcols.map(f => `<th>${escapeHtml(f.label)}${f.req ? ' <span style="color:#B3261E">*</span>' : ' <span style="opacity:.6">(optional)</span>'}</th>`).join("") + "<th></th>";
+      const rows = list.map(q => `<tr data-mon-key="${escapeHtml(q.key)}" data-mon-stage="${escapeHtml(String(q.stage))}">` +
+        (multiPic ? `<td class="n">${escapeHtml(q.pic)}</td>` : "") +
+        labels.map(l => { const x = (q.info || []).find(i => i.l === l); return `<td${monCls(l) ? ` class="${monCls(l)}"` : ""}>${escapeHtml(x ? x.v : "")}</td>`; }).join("") +
+        fcols.map(fc => { const f = (q.fields || []).find(z => z.c === fc.c) || fc; return `<td class="in${f.type === "text" || !f.type ? " t" : ""}">${monCell(f)}</td>`; }).join("") +
+        `<td class="n"><a href="${escapeHtml(q.url)}" target="_blank" rel="noopener">Open row</a></td></tr>`).join("");
+      const autoF = (q0.fields || []).filter(f => f.auto);
+      return `
+    <div class="review-item monitor-item" data-mon-gstage="${escapeHtml(String(q0.stage))}">
+      <div class="profile-sec">Pengajuan Perubahan Peminatan &middot; ${escapeHtml(q0.stageLabel || "")}</div>
+      <div class="who">PIC Permohonan: ${escapeHtml(q0.reg)} &middot; ${list.length} student${list.length > 1 ? "s" : ""}${multiPic ? "" : " &middot; PIC Course Scheduling: " + escapeHtml(q0.pic)}</div>
+      <div class="mon-info-wrap"><table class="mon-info"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>
+      ${hasForm ? `${autoF.length ? `<div class="txt" style="opacity:.7;margin-top:8px">The date (${escapeHtml(autoF.map(f => f.label).join("; "))}) is filled in automatically when you save.</div>` : ""}
+        <div class="txt" style="opacity:.7;margin-top:8px">Fill in the students you want to save, then click Save. Students left empty stay in this list.</div>
+        <div class="review-actions"><button type="button" class="pic-btn primary" data-mon-save="1">Save to spreadsheet</button></div>`
       : `<div class="profile-sec" style="margin-top:12px">Please follow up</div>
-      <div class="txt">${escapeHtml(q.msg || "")}</div>
-      ${(q.fill || []).length ? `<div class="txt" style="opacity:.7">Waiting for: ${escapeHtml(q.fill.join("; "))}</div>` : ""}`}
-      ${monMailNote(q)}
-      <div class="review-actions">
-        ${hasForm ? `<button type="button" class="pic-btn primary" data-mon-save="1">Save to spreadsheet</button>` : ""}
-        <a class="pic-btn${hasForm || q.canMail ? "" : " primary"}" href="${escapeHtml(q.url)}" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block">Open row in spreadsheet</a>
-      </div>
+        <div class="txt">${escapeHtml(q0.msg || "")}</div>
+        ${(q0.fill || []).length ? `<div class="txt" style="opacity:.7">Waiting for: ${escapeHtml(q0.fill.join("; "))}</div>` : ""}`}
     </div>`;
-  }).join("");
+    }).join("");
+  })();
   // Panel "Email to jurusan": satu panel per Program (satu Sekjur). Mahasiswa yang dicentang dikirim dalam SATU email (satu baris tabel per mahasiswa).
   const monInfoVal = (q, re) => { const x = (q.info || []).find(i => re.test(i.l)); return x ? x.v : ""; };
   const monMailGroups = (() => {
@@ -9009,33 +9015,46 @@ async function sendMonitorMailGroup(btn){
 }
 async function saveMonitorAnswer(btn){
   if (reviewBusy) return;
-  const item = btn.closest(".monitor-item");
-  if (!item) return;
-  const values = {};
-  item.querySelectorAll("[data-mon-col]").forEach(el => { values[el.dataset.monCol] = el.value; });
-  const q = reviewMonitor.find(x => x.key === item.dataset.monKey && String(x.stage) === item.dataset.monStage);
-  if (q){
+  const card = btn.closest(".monitor-item");
+  if (!card) return;
+  const jobs = [];
+  for (const tr of Array.from(card.querySelectorAll("tr[data-mon-key]"))){
+    const key = tr.dataset.monKey, stage = String(tr.dataset.monStage);
+    const q = reviewMonitor.find(x => x.key === key && String(x.stage) === stage);
+    if (!q) continue;
+    const values = {};
+    tr.querySelectorAll("[data-mon-col]").forEach(el => { values[el.dataset.monCol] = el.value; });
+    // Baris dianggap diisi bila ada isian selain tanggal bawaan; baris yang sama sekali kosong dilewati.
+    const touched = (q.fields || []).some(f => !f.auto && f.type !== "date" && String(values[f.c] || "").trim());
+    if (!touched) continue;
     const miss = (q.fields || []).find(f => f.req && !f.auto && !String(values[f.c] || "").trim());
-    if (miss){ setReviewStatus("err", "Please fill in: " + miss.label); return; }
+    const nameCell = (q.info || []).find(i => /^(name|nama)\b/i.test(i.l));
+    if (miss){ setReviewStatus("err", "Please fill in \"" + miss.label + "\" for " + (nameCell ? nameCell.v : "row " + q.row) + "."); return; }
+    jobs.push({ q, key, stage, values, name: nameCell ? nameCell.v : "row " + q.row });
   }
+  if (!jobs.length){ setReviewStatus("err", "Fill in at least one student's answer first."); return; }
   reviewBusy = true;
-  const old = btn.textContent; btn.disabled = true; btn.textContent = "Saving...";
+  const old = btn.textContent; btn.disabled = true;
   setReviewStatus("", "");
+  const saved = [], failed = [];
   try {
-    const d = await picApi({ action: "submitMonitorAnswer", actor: getRealEmail(), key: item.dataset.monKey, stage: Number(item.dataset.monStage), values });
-    if (d && d.ok){
-      reviewMonitor = reviewMonitor.filter(x => !(x.key === item.dataset.monKey && String(x.stage) === item.dataset.monStage));
-      reviewBusy = false;
-      renderReviewModal();
-      setReviewStatus("ok", d.message || "Saved.");
-      reviewBadgeSync();
-      refreshReviewRequests();
-    } else {
-      setReviewStatus("err", (d && d.message) || "Could not save.");
-      if (d && d.gone) refreshReviewRequests();
+    for (let i = 0; i < jobs.length; i++){
+      btn.textContent = "Saving " + (i + 1) + "/" + jobs.length + "...";
+      const j = jobs[i];
+      try {
+        const d = await picApi({ action: "submitMonitorAnswer", actor: getRealEmail(), key: j.key, stage: Number(j.stage), values: j.values });
+        if (d && d.ok) saved.push(j); else failed.push({ j, msg: (d && d.message) || "Could not save.", gone: !!(d && d.gone) });
+      } catch (err){ failed.push({ j, msg: "Could not reach the server: " + err.message }); }
     }
-  } catch (err){
-    setReviewStatus("err", "Could not reach the server: " + err.message);
+    if (saved.length){
+      reviewMonitor = reviewMonitor.filter(x => !saved.some(j => j.key === x.key && String(j.stage) === String(x.stage)));
+    }
+    reviewBusy = false;
+    if (saved.length) renderReviewModal();
+    if (failed.length) setReviewStatus("err", (saved.length ? "Saved " + saved.length + ", but " : "") + failed.length + " failed: " + failed.map(f => f.j.name + " (" + f.msg + ")").join("; "));
+    else setReviewStatus("ok", "Saved " + saved.length + " student" + (saved.length > 1 ? "s" : "") + " to the spreadsheet.");
+    if (saved.length){ reviewBadgeSync(); refreshReviewRequests(); }
+    else if (failed.some(f => f.gone)) refreshReviewRequests();
   } finally {
     reviewBusy = false; btn.disabled = false; btn.textContent = old;
   }

@@ -8694,7 +8694,7 @@ function renderReviewModal(){
         ${list.map(q => `<label style="display:flex;gap:8px;align-items:flex-start;margin:8px 0;cursor:pointer">
           <input type="checkbox" data-mon-pick="1" data-key="${escapeHtml(q.key)}" data-stage="${escapeHtml(String(q.stage))}" ${q.mailedAt ? "" : "checked"} style="margin-top:3px">
           <span><b>${escapeHtml(monInfoVal(q, /^(name|nama)$/i) || ("Row " + q.row))}</b> (${escapeHtml(monInfoVal(q, /binusian/i))})<br><span style="opacity:.75">${escapeHtml(monInfoVal(q, /saat ini/i))} &rarr; ${escapeHtml(monInfoVal(q, /diajukan/i))}</span>${q.mailedAt ? `<br><span style="opacity:.75">Email opened on ${escapeHtml(q.mailedAt)}</span>` : ""}</span></label>`).join("")}
-        <div class="review-actions"><button type="button" class="pic-btn${todo ? " primary" : ""}" data-mon-mail-group="1">${list[0].mailMode === "compose" ? "Send email to jurusan (copy &amp; open Outlook)" : "Send email to jurusan"}</button>${monComposeCache[prog] ? `<a class="pic-btn" href="${escapeHtml(monOutlookUrl(monComposeCache[prog]))}" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block">Open Outlook</a><button type="button" class="pic-btn" data-mon-copy-again="1">Copy message again</button>` : ""}</div>
+        <div class="review-actions"><button type="button" class="pic-btn${todo ? " primary" : ""}" data-mon-mail-group="1">${list[0].mailMode === "compose" ? "Send email to jurusan (copy &amp; open Outlook)" : "Send email to jurusan"}</button>${monComposeCache[prog] ? `<a class="pic-btn" href="${escapeHtml(monComposeUrl(monComposeCache[prog]))}"${MON_COMPOSE_TARGET === "web" ? ' target="_blank" rel="noopener"' : ""} style="text-decoration:none;display:inline-block">Open email</a><button type="button" class="pic-btn" data-mon-copy-again="1">Copy message again</button>` : ""}</div>
       </div>`;
     }).join("");
   })();
@@ -8918,6 +8918,8 @@ async function sendMonitorMail(btn){
     reviewBusy = false; btn.disabled = false; btn.textContent = old;
   }
 }
+// Cara membuka email: "mailto" = aplikasi email default komputer PIC (mis. Outlook desktop); "web" = Outlook di browser.
+const MON_COMPOSE_TARGET = "mailto";
 const MON_OUTLOOK_COMPOSE = "https://outlook.office.com/mail/deeplink/compose";
 const monComposeCache = {};
 // Salin pesan (HTML + teks) ke clipboard. Dipanggil langsung dari klik; isi pesan boleh menyusul lewat promise.
@@ -8944,6 +8946,14 @@ function monLegacyCopy(html){
     return ok;
   } catch (e){ return false; }
 }
+function monMailtoUrl(c){
+  const enc = (x) => encodeURIComponent(x).replace(/%40/g, "@");
+  const q = [];
+  if ((c.cc || []).length) q.push("cc=" + c.cc.map(enc).join(","));
+  q.push("subject=" + encodeURIComponent(c.subject));
+  return "mailto:" + (c.to || []).map(enc).join(",") + "?" + q.join("&");
+}
+function monComposeUrl(c){ return MON_COMPOSE_TARGET === "web" ? monOutlookUrl(c) : monMailtoUrl(c); }
 function monOutlookUrl(c){
   const list = (a) => (a || []).map(encodeURIComponent).join(";");
   return MON_OUTLOOK_COMPOSE + "?to=" + list(c.to) + "&cc=" + list(c.cc) + "&subject=" + encodeURIComponent(c.subject);
@@ -8977,7 +8987,7 @@ async function sendMonitorMailGroup(btn){
   // Dalam mode compose: jendela Outlook dibuka dan clipboard disiapkan LANGSUNG saat klik (sebelum menunggu server), agar tidak diblokir browser.
   let win = null, resolveMail, rejectMail, copyP = Promise.resolve(false);
   if (compose){
-    try { win = window.open("", "_blank"); } catch (e){}
+    if (MON_COMPOSE_TARGET === "web"){ try { win = window.open("", "_blank"); } catch (e){} }
     const mailP = new Promise((res, rej) => { resolveMail = res; rejectMail = rej; });
     mailP.catch(() => {});
     copyP = monCopyMessage(mailP.then(m => m.html), mailP.then(m => m.plain));
@@ -8993,14 +9003,19 @@ async function sendMonitorMailGroup(btn){
       if (d.compose){
         monComposeCache[panel.dataset.monGroup] = d.compose;
         resolveMail && resolveMail(d.compose);
-        let opened = false;
-        if (win && !win.closed){ try { win.location.href = monOutlookUrl(d.compose); opened = true; } catch (e){} }
+        // Salin dulu (butuh halaman ini masih fokus), baru buka aplikasi email.
         let copied = await copyP;
         if (!copied) copied = monLegacyCopy(d.compose.html);
-        if (!opened && copied) note = "The message was copied, but the browser blocked the Outlook window. Click \"Open Outlook\" below, then paste it (Ctrl+V) into the email body.";
-        else if (!opened) { kind = "err"; note = "The browser blocked the Outlook window and the message could not be copied automatically. Click \"Open Outlook\" and \"Copy message again\" below."; }
-        else if (!copied){ kind = "err"; note = "Outlook was opened, but the message could not be copied automatically. Click \"Copy message again\" below and paste it into the email body."; }
-        else note = "The message was copied and Outlook is opening. Paste it (Ctrl+V) into the message body, check it, then click Send.";
+        let opened = false;
+        if (MON_COMPOSE_TARGET === "web"){
+          if (win && !win.closed){ try { win.location.href = monOutlookUrl(d.compose); opened = true; } catch (e){} }
+        } else {
+          try { window.location.href = monMailtoUrl(d.compose); opened = true; } catch (e){}   // membuka aplikasi email default (mis. Outlook desktop)
+        }
+        const app = MON_COMPOSE_TARGET === "web" ? "Outlook" : "your email app (Outlook)";
+        if (!copied){ kind = "err"; note = "The email was prepared, but the message could not be copied automatically. Click \"Copy message again\" below, then paste it (Ctrl+V) into the email body."; }
+        else if (!opened) note = "The message was copied, but " + app + " could not be opened automatically. Click \"Open email\" below, then paste it (Ctrl+V) into the email body.";
+        else note = "The message was copied and " + app + " is opening. Paste it (Ctrl+V) into the message body, check it, then click Send. If nothing opened, click \"Open email\" below.";
       }
       reviewBusy = false;
       renderReviewModal();

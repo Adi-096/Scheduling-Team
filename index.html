@@ -8475,7 +8475,7 @@ function markAdminSeen(){   // semua pengajuan yang sedang tampil di tab "All re
     localStorage.setItem(RESULTS_SEEN_PREFIX + String(getRealEmail() || "").toLowerCase(), JSON.stringify(Array.from(seen).slice(-600)));
   } catch (e){ /* penyimpanan browser dimatikan: tidak berbahaya */ }
 }
-const monitorDoneUnseen = () => { const seen = resultsSeenSet(); return reviewMonitorDone.filter(r => !seen.has('mon5:' + r.key)); };
+const monitorDoneUnseen = () => { const seen = resultsSeenSet(); return reviewMonitorDone.filter(r => !seen.has('mon5:' + r.key) || (r.canMail && !r.mailedAt)); };   // belum dikirimi email jurusan: tetap tampil
 const reviewTotal = () => reviewMonitor.length + monitorDoneUnseen().length + reviewReqs.length + reviewSwaps.length + resultsUnseen().length + infoUnseen().length + adminNewUnseen().length;   // angka pada badge Requests
 let lastLoginOpts = null;     // opsi terakhir renderLoginInfo, untuk menggambar ulang login card
 let reviewBusy = false;
@@ -8630,6 +8630,9 @@ function renderReviewModal(){
     else inp = `<input type="text" id="${id}" data-mon-col="${escapeHtml(f.c)}" maxlength="500" placeholder="${f.req ? "" : "Leave empty if none (saved as -)"}">`;
     return `<div style="margin-top:8px">${lbl}${inp}</div>`;
   };
+  // Tombol + keterangan "Send email to jurusan" (hanya bila tahap itu mengaktifkannya).
+  const monMailNote = (q) => q.canMail ? `<div class="txt" style="opacity:.75;margin-top:8px">${q.mailedAt ? "Email sent to " + escapeHtml(q.mailedTo || "jurusan") + " on " + escapeHtml(q.mailedAt) + "." : "Email to jurusan has not been sent yet."}</div>` : "";
+  const monMailBtn = (q, primary) => q.canMail ? `<button type="button" class="pic-btn${primary && !q.mailedAt ? " primary" : ""}" data-mon-mail="1">${q.mailedAt ? "Resend email to jurusan" : "Send email to jurusan"}</button>` : "";
   // Data pengajuan ditampilkan sebagai tabel ringkas dengan susunan tetap. PIC Permohonan tidak ditampilkan (sudah ada di judul kartu).
   // Isian yang tidak dikenal tetap muncul, satu baris penuh di bagian bawah.
   const MON_INFO_LAYOUT = [[/kategori/i], [/binusian/i, /student/i], [/^(name|nama)\b/i], [/program/i], [/gpa|ipk/i, /sks/i], [/saat ini/i], [/diajukan/i]];
@@ -8662,21 +8665,43 @@ function renderReviewModal(){
       : `<div class="profile-sec" style="margin-top:12px">Please follow up</div>
       <div class="txt">${escapeHtml(q.msg || "")}</div>
       ${(q.fill || []).length ? `<div class="txt" style="opacity:.7">Waiting for: ${escapeHtml(q.fill.join("; "))}</div>` : ""}`}
+      ${monMailNote(q)}
       <div class="review-actions">
         ${hasForm ? `<button type="button" class="pic-btn primary" data-mon-save="1">Save to spreadsheet</button>` : ""}
-        <a class="pic-btn${hasForm ? "" : " primary"}" href="${escapeHtml(q.url)}" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block">Open row in spreadsheet</a>
+        <a class="pic-btn${hasForm || q.canMail ? "" : " primary"}" href="${escapeHtml(q.url)}" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block">Open row in spreadsheet</a>
       </div>
     </div>`;
   }).join("");
+  // Panel "Email to jurusan": satu panel per Program (satu Sekjur). Mahasiswa yang dicentang dikirim dalam SATU email (satu baris tabel per mahasiswa).
+  const monInfoVal = (q, re) => { const x = (q.info || []).find(i => re.test(i.l)); return x ? x.v : ""; };
+  const monMailGroups = (() => {
+    const groups = {};
+    reviewMonitor.filter(q => q.canMail).forEach(q => {
+      const prog = q.prog || monInfoVal(q, /^program$/i) || "-";
+      (groups[prog] = groups[prog] || []).push(q);
+    });
+    return Object.keys(groups).map(prog => {
+      const list = groups[prog], todo = list.filter(q => !q.mailedAt).length;
+      return `<div class="review-item monitor-item" data-mon-group="${escapeHtml(prog)}">
+        <div class="profile-sec">Email to jurusan &middot; ${escapeHtml(prog)} &middot; ${list.length} student${list.length > 1 ? "s" : ""}</div>
+        <div class="txt" style="opacity:.75">Tick the students to include. They are sent together in one email to the Sekjur of this program.</div>
+        ${list.map(q => `<label style="display:flex;gap:8px;align-items:flex-start;margin:8px 0;cursor:pointer">
+          <input type="checkbox" data-mon-pick="1" data-key="${escapeHtml(q.key)}" data-stage="${escapeHtml(String(q.stage))}" ${q.mailedAt ? "" : "checked"} style="margin-top:3px">
+          <span><b>${escapeHtml(monInfoVal(q, /^(name|nama)$/i) || ("Row " + q.row))}</b> (${escapeHtml(monInfoVal(q, /binusian/i))})<br><span style="opacity:.75">${escapeHtml(monInfoVal(q, /saat ini/i))} &rarr; ${escapeHtml(monInfoVal(q, /diajukan/i))}</span>${q.mailedAt ? `<br><span style="opacity:.75">Emailed on ${escapeHtml(q.mailedAt)}</span>` : ""}</span></label>`).join("")}
+        <div class="review-actions"><button type="button" class="pic-btn${todo ? " primary" : ""}" data-mon-mail-group="1">Send email to jurusan</button></div>
+      </div>`;
+    }).join("");
+  })();
   const monitorDoneItems = monitorDoneUnseen().map(q => `
-    <div class="review-item monitor-item">
+    <div class="review-item monitor-item" data-mon-key="${escapeHtml(q.key)}" data-mon-stage="5">
       <div class="profile-sec">Pengajuan Perubahan Peminatan &middot; ${escapeHtml(q.stageLabel || "")}</div>
       <div class="who">${escapeHtml(q.summary || ("Row " + q.row))} &middot; PIC Permohonan: ${escapeHtml(q.reg)}</div>
       <div class="txt">${escapeHtml(q.msg || "")}</div>
-      <div class="review-actions"><a class="pic-btn primary" href="${escapeHtml(q.url)}" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block">Open row in spreadsheet</a></div>
+      ${monMailNote(q)}
+      <div class="review-actions">${monMailBtn(q, true)}<a class="pic-btn${q.canMail ? "" : " primary"}" href="${escapeHtml(q.url)}" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block">Open row in spreadsheet</a></div>
     </div>`).join("");
   const mineHtml = `
-    ${monitorItems ? `<div class="profile-lbl" style="margin-top:12px">Waiting for you (disappears once the columns are filled)</div>${monitorItems}` : ""}
+    ${monitorItems ? `<div class="profile-lbl" style="margin-top:12px">Waiting for you (disappears once the columns are filled)</div>${monMailGroups}${monitorItems}` : ""}
     ${monitorDoneItems ? `<div class="profile-lbl" style="margin-top:16px">Ready for your follow-up</div>${monitorDoneItems}<div class="off-btns"><button type="button" class="profile-mini" data-results-act="read">Got it</button></div>` : ""}
     ${resultItems ? `<div class="profile-lbl" style="margin-top:12px">Updates on your requests</div>${resultItems}<div class="off-btns"><button type="button" class="profile-mini" data-results-act="read">Got it</button></div>` : ""}
     ${swapItems ? `<div class="profile-lbl" style="margin-top:12px">Swap requests waiting for your answer</div>${swapItems}` : ""}
@@ -8857,6 +8882,70 @@ document.getElementById("review-modal-overlay").addEventListener("change", (e) =
 document.getElementById("review-modal-overlay").addEventListener("click", (e) => {
   if (e.target.id === "review-modal-overlay") closeReviewModal();
 });
+async function sendMonitorMail(btn){
+  if (reviewBusy) return;
+  const item = btn.closest(".monitor-item");
+  if (!item) return;
+  const key = item.dataset.monKey, stage = Number(item.dataset.monStage);
+  const q = (stage === 5 ? reviewMonitorDone : reviewMonitor).find(x => x.key === key && Number(x.stage) === stage);
+  if (!q) return;
+  const again = !!q.mailedAt;
+  if (!confirm(again ? "An email was already sent on " + q.mailedAt + ". Send it again?" : "Send the email to the Sekjur of this student's program now?")) return;
+  reviewBusy = true;
+  const old = btn.textContent; btn.disabled = true; btn.textContent = "Sending...";
+  setReviewStatus("", "");
+  try {
+    const d = await picApi({ action: "sendMonitorJurusanMail", actor: getRealEmail(), key, stage, force: again });
+    if (d && d.ok){
+      q.mailedAt = d.mailedAt || "just now"; q.mailedTo = d.mailedTo || "";
+      reviewBusy = false;
+      renderReviewModal();
+      setReviewStatus("ok", d.message || "Email sent.");
+      reviewBadgeSync();
+    } else {
+      setReviewStatus("err", (d && d.message) || "Could not send the email.");
+      if (d && d.gone) refreshReviewRequests();
+    }
+  } catch (err){
+    setReviewStatus("err", "Could not reach the server: " + err.message);
+  } finally {
+    reviewBusy = false; btn.disabled = false; btn.textContent = old;
+  }
+}
+async function sendMonitorMailGroup(btn){
+  if (reviewBusy) return;
+  const panel = btn.closest("[data-mon-group]");
+  if (!panel) return;
+  const picks = Array.from(panel.querySelectorAll("[data-mon-pick]")).filter(c => c.checked);
+  if (!picks.length){ setReviewStatus("err", "Tick at least one student."); return; }
+  const stage = Number(picks[0].dataset.stage);
+  const keys = picks.map(c => c.dataset.key);
+  const qs = keys.map(k => reviewMonitor.find(x => x.key === k && Number(x.stage) === stage)).filter(Boolean);
+  const mailed = qs.filter(q => q.mailedAt).length;
+  const msg = "Send ONE email to the Sekjur of \"" + panel.dataset.monGroup + "\" with " + keys.length + " student" + (keys.length > 1 ? "s" : "") + "?" +
+    (mailed ? "\n\n" + mailed + " of them were already emailed before." : "");
+  if (!confirm(msg)) return;
+  reviewBusy = true;
+  const old = btn.textContent; btn.disabled = true; btn.textContent = "Sending...";
+  setReviewStatus("", "");
+  try {
+    const d = await picApi({ action: "sendMonitorJurusanMail", actor: getRealEmail(), keys, stage, force: mailed > 0 });
+    if (d && d.ok){
+      qs.forEach(q => { q.mailedAt = d.mailedAt || "just now"; q.mailedTo = d.mailedTo || ""; });
+      reviewBusy = false;
+      renderReviewModal();
+      setReviewStatus("ok", d.message || "Email sent.");
+      reviewBadgeSync();
+    } else {
+      setReviewStatus("err", (d && d.message) || "Could not send the email.");
+      if (d && d.gone) refreshReviewRequests();
+    }
+  } catch (err){
+    setReviewStatus("err", "Could not reach the server: " + err.message);
+  } finally {
+    reviewBusy = false; btn.disabled = false; btn.textContent = old;
+  }
+}
 async function saveMonitorAnswer(btn){
   if (reviewBusy) return;
   const item = btn.closest(".monitor-item");
@@ -8891,6 +8980,10 @@ async function saveMonitorAnswer(btn){
   }
 }
 document.addEventListener("click", (e) => {
+  const mg = e.target.closest && e.target.closest("[data-mon-mail-group]");
+  if (mg){ sendMonitorMailGroup(mg); return; }
+  const mm = e.target.closest && e.target.closest("[data-mon-mail]");
+  if (mm){ sendMonitorMail(mm); return; }
   const mb = e.target.closest && e.target.closest("[data-mon-save]");
   if (mb){ saveMonitorAnswer(mb); return; }
   if (e.target.closest && e.target.closest("#acct-review")){ openReviewModal(); return; }

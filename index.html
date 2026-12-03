@@ -459,10 +459,13 @@
   .monitor-item select, .monitor-item input[type="date"], .monitor-item input[type="text"]{ width:100%;box-sizing:border-box;padding:9px 11px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff;color:inherit; }
   .monitor-item select:focus, .monitor-item input:focus{ outline:none;border-color:var(--accent); }
   .monitor-item .review-actions{ display:flex;flex-wrap:wrap;gap:8px;margin-top:14px; }
-  .mon-info{ width:100%;border-collapse:collapse;margin:8px 0 10px;font-size:13px;line-height:1.4; }
-  .mon-info td{ border:1px solid var(--line);padding:5px 8px;vertical-align:top;color:var(--ink);word-break:break-word; }
-  .mon-info td.l{ background:var(--surface-soft);color:var(--ink);opacity:.8;white-space:nowrap;width:1%;font-size:12px; }
-  @media (max-width:480px){ .mon-info{ font-size:12.5px; } .mon-info td{ padding:4px 6px; } .mon-info td.l{ white-space:normal;width:22%; } }
+  .mon-info-wrap{ overflow-x:auto;margin:8px 0 10px;-webkit-overflow-scrolling:touch; }
+  .mon-info{ width:100%;border-collapse:collapse;font-size:13px;line-height:1.4; }
+  .mon-info th, .mon-info td{ border:1px solid var(--line);padding:6px 8px;vertical-align:top;text-align:left;color:var(--ink); }
+  .mon-info th{ background:var(--surface-soft);font-weight:600;font-size:12px;opacity:.9;white-space:nowrap; }
+  .mon-info td{ word-break:break-word; }
+  .mon-info td.w{ min-width:150px; }
+  .mon-info td.n{ white-space:nowrap; }
   .review-actions{ display:flex;gap:8px;flex-wrap:wrap;margin-top:10px; }
   .review-actions .pic-btn{ flex:1 1 110px; }
   .review-actions .reject{ color:#B3401F;border-color:#B3401F; }
@@ -8635,22 +8638,19 @@ function renderReviewModal(){
   const monMailBtn = (q, primary) => q.canMail ? `<button type="button" class="pic-btn${primary && !q.mailedAt ? " primary" : ""}" data-mon-mail="1">${q.mailedAt ? "Resend email to jurusan" : "Send email to jurusan"}</button>` : "";
   // Data pengajuan ditampilkan sebagai tabel ringkas dengan susunan tetap. PIC Permohonan tidak ditampilkan (sudah ada di judul kartu).
   // Isian yang tidak dikenal tetap muncul, satu baris penuh di bagian bawah.
-  const MON_INFO_LAYOUT = [[/kategori/i], [/binusian/i, /student/i], [/^(name|nama)\b/i], [/program/i], [/gpa|ipk/i, /sks/i], [/saat ini/i], [/diajukan/i]];
+  // Data pengajuan sebagai tabel memanjang ke samping: satu baris judul + satu baris data. PIC Permohonan tidak ditampilkan (sudah ada di judul kartu).
+  // Isian yang tidak dikenal tetap muncul sebagai kolom di ujung kanan.
+  const MON_INFO_ORDER = [/kategori/i, /binusian/i, /student/i, /^(name|nama)\b/i, /program/i, /gpa|ipk/i, /sks/i, /saat ini/i, /diajukan/i];
   const monInfoTable = (info) => {
     const items = (info || []).filter(x => !/pic\s*permohonan/i.test(x.l));
-    const used = new Set();
-    const pick = (re) => { const i = items.findIndex((x, k) => !used.has(k) && re.test(x.l)); if (i < 0) return null; used.add(i); return items[i]; };
+    const used = new Set(), cols = [];
+    MON_INFO_ORDER.forEach(re => { const i = items.findIndex((x, k) => !used.has(k) && re.test(x.l)); if (i >= 0){ used.add(i); cols.push(items[i]); } });
+    items.forEach((x, k) => { if (!used.has(k)) cols.push(x); });
+    if (!cols.length) return "";
     const lbl = (l) => /yang diajukan/i.test(l) ? "Diajukan" : /saat ini/i.test(l) ? "Saat ini" : l;
-    const L = (x) => `<td class="l">${escapeHtml(lbl(x.l))}</td>`;
-    const V = (x, span) => `<td${span ? ` colspan="${span}"` : ""}>${escapeHtml(x.v)}</td>`;
-    let rows = "";
-    MON_INFO_LAYOUT.forEach(group => {
-      const got = group.map(pick).filter(Boolean);
-      if (got.length === 2) rows += `<tr>${L(got[0])}${V(got[0])}${L(got[1])}${V(got[1])}</tr>`;
-      else got.forEach(x => { rows += `<tr>${L(x)}${V(x, 3)}</tr>`; });
-    });
-    items.forEach((x, k) => { if (!used.has(k)) rows += `<tr>${L(x)}${V(x, 3)}</tr>`; });
-    return rows ? `<table class="mon-info"><tbody>${rows}</tbody></table>` : "";
+    const cls = (x) => /^(name|nama)\b|saat ini|diajukan|kategori/i.test(x.l) ? "w" : /id$|gpa|ipk|sks/i.test(x.l) ? "n" : "";
+    return `<div class="mon-info-wrap"><table class="mon-info"><thead><tr>${cols.map(x => `<th>${escapeHtml(lbl(x.l))}</th>`).join("")}</tr></thead>` +
+      `<tbody><tr>${cols.map(x => `<td${cls(x) ? ` class="${cls(x)}"` : ""}>${escapeHtml(x.v)}</td>`).join("")}</tr></tbody></table></div>`;
   };
   const monitorItems = reviewMonitor.map(q => {
     const hasForm = (q.fields || []).length > 0;

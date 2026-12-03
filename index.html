@@ -8694,7 +8694,7 @@ function renderReviewModal(){
         ${list.map(q => `<label style="display:flex;gap:8px;align-items:flex-start;margin:8px 0;cursor:pointer">
           <input type="checkbox" data-mon-pick="1" data-key="${escapeHtml(q.key)}" data-stage="${escapeHtml(String(q.stage))}" ${q.mailedAt ? "" : "checked"} style="margin-top:3px">
           <span><b>${escapeHtml(monInfoVal(q, /^(name|nama)$/i) || ("Row " + q.row))}</b> (${escapeHtml(monInfoVal(q, /binusian/i))})<br><span style="opacity:.75">${escapeHtml(monInfoVal(q, /saat ini/i))} &rarr; ${escapeHtml(monInfoVal(q, /diajukan/i))}</span>${q.mailedAt ? `<br><span style="opacity:.75">Email opened on ${escapeHtml(q.mailedAt)}</span>` : ""}</span></label>`).join("")}
-        <div class="review-actions"><button type="button" class="pic-btn${todo ? " primary" : ""}" data-mon-mail-group="1">${list[0].mailMode === "compose" ? "Send email to jurusan (copy &amp; open Outlook)" : "Send email to jurusan"}</button>${monComposeCache[prog] ? `<button type="button" class="pic-btn" data-mon-copy-again="1">Copy message again</button>` : ""}</div>
+        <div class="review-actions"><button type="button" class="pic-btn${todo ? " primary" : ""}" data-mon-mail-group="1">${list[0].mailMode === "compose" ? "Send email to jurusan (copy &amp; open Outlook)" : "Send email to jurusan"}</button>${monComposeCache[prog] ? `<a class="pic-btn" href="${escapeHtml(monOutlookUrl(monComposeCache[prog]))}" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block">Open Outlook</a><button type="button" class="pic-btn" data-mon-copy-again="1">Copy message again</button>` : ""}</div>
       </div>`;
     }).join("");
   })();
@@ -8967,10 +8967,13 @@ async function sendMonitorMailGroup(btn){
   const qs = keys.map(k => reviewMonitor.find(x => x.key === k && Number(x.stage) === stage)).filter(Boolean);
   const mailed = qs.filter(q => q.mailedAt).length;
   const compose = qs.length && qs[0].mailMode === "compose";
-  const msg = (compose ? "Prepare ONE email" : "Send ONE email") + " to the Sekjur of \"" + panel.dataset.monGroup + "\" with " + keys.length + " student" + (keys.length > 1 ? "s" : "") + "?" +
-    (compose ? "\n\nThe message will be copied and Outlook will open so you can paste it and press Send." : "") +
-    (mailed ? "\n\n" + mailed + " of them were already handled before." : "");
-  if (!confirm(msg)) return;
+  // Mode compose: TANPA dialog konfirmasi. Dialog menghabiskan waktu "izin klik" browser (sekitar 5 detik), sehingga jendela Outlook diblokir sebagai pop-up.
+  // Yang dicentang sudah merupakan pilihan sadar; mahasiswa yang pernah diproses tidak tercentang secara bawaan.
+  if (!compose){
+    const msg = "Send ONE email to the Sekjur of \"" + panel.dataset.monGroup + "\" with " + keys.length + " student" + (keys.length > 1 ? "s" : "") + "?" +
+      (mailed ? "\n\n" + mailed + " of them were already handled before." : "");
+    if (!confirm(msg)) return;
+  }
   // Dalam mode compose: jendela Outlook dibuka dan clipboard disiapkan LANGSUNG saat klik (sebelum menunggu server), agar tidak diblokir browser.
   let win = null, resolveMail, rejectMail, copyP = Promise.resolve(false);
   if (compose){
@@ -8990,10 +8993,14 @@ async function sendMonitorMailGroup(btn){
       if (d.compose){
         monComposeCache[panel.dataset.monGroup] = d.compose;
         resolveMail && resolveMail(d.compose);
-        if (win) win.location.href = monOutlookUrl(d.compose); else window.open(monOutlookUrl(d.compose), "_blank");
+        let opened = false;
+        if (win && !win.closed){ try { win.location.href = monOutlookUrl(d.compose); opened = true; } catch (e){} }
         let copied = await copyP;
         if (!copied) copied = monLegacyCopy(d.compose.html);
-        if (!copied){ kind = "err"; note = "Outlook was opened, but the message could not be copied automatically. Click \"Copy message again\" and paste it into the email body."; }
+        if (!opened && copied) note = "The message was copied, but the browser blocked the Outlook window. Click \"Open Outlook\" below, then paste it (Ctrl+V) into the email body.";
+        else if (!opened) { kind = "err"; note = "The browser blocked the Outlook window and the message could not be copied automatically. Click \"Open Outlook\" and \"Copy message again\" below."; }
+        else if (!copied){ kind = "err"; note = "Outlook was opened, but the message could not be copied automatically. Click \"Copy message again\" below and paste it into the email body."; }
+        else note = "The message was copied and Outlook is opening. Paste it (Ctrl+V) into the message body, check it, then click Send.";
       }
       reviewBusy = false;
       renderReviewModal();

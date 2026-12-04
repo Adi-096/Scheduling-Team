@@ -8456,11 +8456,13 @@ function resultFresh(r){   // pemberitahuan lebih dari 7 hari tidak dihitung "ba
 }
 function resultsUnseen(){ const seen = resultsSeenSet(); return reviewResults.filter(r => !seen.has(r.key) && resultFresh(r)); }
 function infoUnseen(){ const seen = resultsSeenSet(); return reviewInfo.filter(r => !seen.has(r.key) && resultFresh(r)); }
+// Penanda "sudah dilihat" pemberitahuan tahap 5: kunci baris + waktu pemberitahuan, supaya pemberitahuan baru untuk baris yang sama (mis. log dihapus / dikirim ulang) muncul lagi.
+const mon5Id = (r) => "mon5:" + r.key + "@" + (r.at || "");
 function markResultsSeen(){
   if (!reviewResults.length && !reviewInfo.length && !reviewMonitorDone.length) return;
   try {
     const seen = resultsSeenSet();
-    reviewMonitorDone.forEach(r => seen.add('mon5:' + r.key));
+    reviewMonitorDone.forEach(r => seen.add(mon5Id(r)));
     reviewResults.forEach(r => seen.add(r.key));
     reviewInfo.forEach(r => seen.add(r.key));
     localStorage.setItem(RESULTS_SEEN_PREFIX + String(getRealEmail() || "").toLowerCase(), JSON.stringify(Array.from(seen).slice(-600)));
@@ -8481,7 +8483,7 @@ function markAdminSeen(){   // semua pengajuan yang sedang tampil di tab "All re
     localStorage.setItem(RESULTS_SEEN_PREFIX + String(getRealEmail() || "").toLowerCase(), JSON.stringify(Array.from(seen).slice(-600)));
   } catch (e){ /* penyimpanan browser dimatikan: tidak berbahaya */ }
 }
-const monitorDoneUnseen = () => { const seen = resultsSeenSet(); return reviewMonitorDone.filter(r => !seen.has('mon5:' + r.key) || (r.canMail && !r.mailedAt)); };   // belum dikirimi email jurusan: tetap tampil
+const monitorDoneUnseen = () => { const seen = resultsSeenSet(); return reviewMonitorDone.filter(r => r.guard || !seen.has(mon5Id(r)) || (r.canMail && !r.mailedAt)); };   // belum dikirimi email jurusan: tetap tampil
 const reviewTotal = () => reviewMonitor.length + monitorDoneUnseen().length + reviewReqs.length + reviewSwaps.length + resultsUnseen().length + infoUnseen().length + adminNewUnseen().length;   // angka pada badge Requests
 let lastLoginOpts = null;     // opsi terakhir renderLoginInfo, untuk menggambar ulang login card
 let reviewBusy = false;
@@ -8725,7 +8727,7 @@ function renderReviewModal(){
     </div>`).join("");
   const mineHtml = `
     ${monitorItems ? `<div class="profile-lbl" style="margin-top:12px">Waiting for you (disappears once the columns are filled)</div>${monMailGroups}${monitorItems}` : ""}
-    ${monitorDoneItems ? `<div class="profile-lbl" style="margin-top:16px">Ready for your follow-up</div>${monitorDoneItems}<div class="off-btns"><button type="button" class="profile-mini" data-results-act="read">Got it</button></div>` : ""}
+    ${monitorDoneItems ? `<div class="profile-lbl" style="margin-top:16px">Ready for your follow-up</div><div class="txt" style="opacity:.7;margin:2px 0 6px">Stays here until "Tanggal Informasi ke Mahasiswa" is filled in the sheet.</div>${monitorDoneItems}${monitorDoneUnseen().some(r => !r.guard) ? `<div class="off-btns"><button type="button" class="profile-mini" data-results-act="read">Got it</button></div>` : ""}` : ""}
     ${resultItems ? `<div class="profile-lbl" style="margin-top:12px">Updates on your requests</div>${resultItems}<div class="off-btns"><button type="button" class="profile-mini" data-results-act="read">Got it</button></div>` : ""}
     ${swapItems ? `<div class="profile-lbl" style="margin-top:12px">Swap requests waiting for your answer</div>${swapItems}` : ""}
     ${infoItems ? `<div class="profile-lbl" style="margin-top:16px">For your information (view only)</div>${infoItems}<div class="off-btns"><button type="button" class="profile-mini" data-results-act="read">Got it</button></div>` : ""}

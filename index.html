@@ -468,6 +468,7 @@
   .mon-info td.n{ white-space:nowrap; }
   .mon-info td.in select, .mon-info td.in input{ width:100%;min-width:130px;box-sizing:border-box;font-size:12.5px;padding:5px 6px; }
   .mon-info td.in.t input{ min-width:190px; }
+  .mon-info td.in textarea{ width:100%;min-width:200px;box-sizing:border-box;font:inherit;font-size:12.5px;padding:5px 6px;border:1px solid var(--line);border-radius:6px;resize:vertical;background:#fff;color:inherit; }
   .mon-info td a{ white-space:nowrap; }
   .review-actions{ display:flex;gap:8px;flex-wrap:wrap;margin-top:10px; }
   .review-actions .pic-btn{ flex:1 1 110px; }
@@ -8642,6 +8643,12 @@ function renderReviewModal(){
   const monSentCell = (q) => q.sentMarkedAt
     ? `<span title="Written to Tanggal Email Jurusan">&#10003; ${escapeHtml(q.sentMarkedAt)}</span>`
     : `<button type="button" class="pic-btn primary" data-mon-sent="1" style="white-space:nowrap">Sudah kirim email</button>`;
+  // Tahap 2, Status Ketersediaan "Tidak Tersedia": isian alasan + tombol kirim email ke mahasiswa.
+  const monRejectCells = (q) => {
+    const pre = (q.availNote && q.availNote.trim() !== "-") ? q.availNote.trim() : "";
+    return `<td class="in t"><textarea data-mon-reject-reason rows="2" maxlength="500" placeholder="Alasan status Tidak Tersedia">${escapeHtml(pre)}</textarea></td>` +
+      `<td class="n"><button type="button" class="pic-btn primary" data-mon-reject="1" style="white-space:nowrap">Kirim email ke mahasiswa</button></td>`;
+  };
   // Kartu tahap 5: isian "Validate Enrollment / Keterangan Akhir" (dropdown dari sheet) + tombol email ke mahasiswa.
   const monFinalBlock = (q) => {
     if (q.finalLabel === undefined) return "";
@@ -8678,13 +8685,19 @@ function renderReviewModal(){
       const q0 = list[0], hasForm = (q0.fields || []).length > 0;
       const labels = monInfoLabels(list), fcols = (q0.fields || []).filter(f => !f.auto);
       const multiPic = new Set(list.map(q => q.pic)).size > 1;
+      const showAvail = !!q0.canMail;
+      const anyUnav = list.some(q => q.unavailable);
       const head = (multiPic ? "<th>PIC Penjadwalan</th>" : "") + labels.map(l => `<th>${escapeHtml(monLbl(l))}</th>`).join("") +
+        (showAvail ? "<th>Status Ketersediaan</th>" : "") +
         (q0.canMail ? "<th>Sudah Kirim Email</th>" : "") +
+        (anyUnav ? '<th>Keterangan Alasan Status <span style="color:#B3261E">*</span></th><th>Email Mahasiswa</th>' : "") +
         fcols.map(f => `<th>${escapeHtml(f.label)}${f.req ? ' <span style="color:#B3261E">*</span>' : ' <span style="opacity:.6">(optional)</span>'}</th>`).join("") + "<th></th>";
       const rows = list.map(q => `<tr data-mon-key="${escapeHtml(q.key)}" data-mon-stage="${escapeHtml(String(q.stage))}">` +
         (multiPic ? `<td class="n">${escapeHtml(q.pic)}</td>` : "") +
         labels.map(l => { const x = (q.info || []).find(i => i.l === l); return `<td${monCls(l) ? ` class="${monCls(l)}"` : ""}>${escapeHtml(x ? x.v : "")}</td>`; }).join("") +
-        (q0.canMail ? `<td class="n">${monSentCell(q)}</td>` : "") +
+        (showAvail ? `<td class="n">${escapeHtml(q.avail || "-")}</td>` : "") +
+        (q0.canMail ? `<td class="n">${q.unavailable ? "-" : monSentCell(q)}</td>` : "") +
+        (anyUnav ? (q.unavailable ? monRejectCells(q) : "<td>-</td><td>-</td>") : "") +
         fcols.map(fc => { const f = (q.fields || []).find(z => z.c === fc.c) || fc; return `<td class="in${f.type === "text" || !f.type ? " t" : ""}">${monCell(f)}</td>`; }).join("") +
         `<td class="n"><a href="${escapeHtml(q.url)}" target="_blank" rel="noopener">Open row</a></td></tr>`).join("");
       const autoF = (q0.fields || []).filter(f => f.auto);
@@ -8693,6 +8706,7 @@ function renderReviewModal(){
       <div class="profile-sec">Pengajuan Perubahan Peminatan &middot; ${escapeHtml(q0.stageLabel || "")}</div>
       <div class="who">PIC Permohonan: ${escapeHtml(q0.reg)} &middot; ${list.length} student${list.length > 1 ? "s" : ""}${multiPic ? "" : " &middot; PIC Course Scheduling: " + escapeHtml(q0.pic)}</div>
       <div class="mon-info-wrap"><table class="mon-info"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>
+      ${anyUnav ? `<div class="txt" style="opacity:.75;margin-top:8px">Untuk mahasiswa berstatus <b>Tidak Tersedia</b>: isi keterangan alasan, lalu klik <b>Kirim email ke mahasiswa</b>. Sheet Analisa Perubahan otomatis diisi: Tanggal Email Jurusan "-", Tanggal Konfirmasi Jurusan "-", Status Pengajuan Final "Tidak Dapat Dibantu", dan Keterangan Alasan Penolakan.</div>` : ""}
       ${hasForm ? `${autoF.length ? `<div class="txt" style="opacity:.7;margin-top:8px">The date (${escapeHtml(autoF.map(f => f.label).join("; "))}) is filled in automatically when you save.</div>` : ""}
         <div class="txt" style="opacity:.7;margin-top:8px">Fill in the students you want to save, then click Save. Students left empty stay in this list.</div>
         <div class="review-actions"><button type="button" class="pic-btn primary" data-mon-save="1">Save to spreadsheet</button></div>`
@@ -8706,7 +8720,7 @@ function renderReviewModal(){
   const monInfoVal = (q, re) => { const x = (q.info || []).find(i => re.test(i.l)); return x ? x.v : ""; };
   const monMailGroups = (() => {
     const groups = {};
-    reviewMonitor.filter(q => q.canMail).forEach(q => {
+    reviewMonitor.filter(q => q.canMail && !q.unavailable).forEach(q => {
       const prog = q.prog || monInfoVal(q, /^program$/i) || "-";
       (groups[prog] = groups[prog] || []).push(q);
     });
@@ -9008,6 +9022,51 @@ async function openStudentMail(btn){
     reviewBusy = false; btn.disabled = false; btn.textContent = old;
   }
 }
+// Tahap 2, Status Ketersediaan "Tidak Tersedia": tulis status penolakan ke sheet Analisa Perubahan lalu buka email ke mahasiswa.
+async function rejectMonitorStudent(btn){
+  if (reviewBusy) return;
+  const tr = btn.closest("tr[data-mon-key]");
+  if (!tr) return;
+  const key = tr.dataset.monKey;
+  const q = reviewMonitor.find(x => x.key === key && Number(x.stage) === 2);
+  if (!q) return;
+  const ta = tr.querySelector("[data-mon-reject-reason]");
+  const reason = ta ? ta.value.trim() : "";
+  if (reason.length < 3){ setReviewStatus("err", "Isi dulu keterangan alasan status (minimal 3 karakter)."); if (ta) ta.focus(); return; }
+  // Clipboard disiapkan langsung saat klik (sebelum menunggu server) supaya tidak diblokir browser.
+  let resolveMail, rejectMail;
+  const mailP = new Promise((res, rej) => { resolveMail = res; rejectMail = rej; });
+  mailP.catch(() => {});
+  const copyP = monCopyMessage(mailP.then(m => m.html), mailP.then(m => m.plain));
+  reviewBusy = true;
+  const old = btn.textContent; btn.disabled = true; btn.textContent = "Menyimpan...";
+  setReviewStatus("", "");
+  try {
+    const d = await picApi({ action: "rejectMonitorStudent", actor: getRealEmail(), key, reason });
+    if (d && d.ok && d.compose){
+      resolveMail(d.compose);
+      let copied = await copyP;
+      if (!copied) copied = monLegacyCopy(d.compose.html);
+      reviewMonitor = reviewMonitor.filter(x => !(x.key === key && Number(x.stage) === 2));
+      reviewBusy = false;
+      renderReviewModal();
+      setReviewStatus("ok", (d.message || "Tersimpan.") + " " + (copied
+        ? "Pesan sudah disalin dan aplikasi email untuk " + d.to + " dibuka. Tempel (Ctrl+V) di badan email, periksa, lalu kirim."
+        : "Email dibuka dengan isi teks biasa untuk " + d.to + "."));
+      reviewBadgeSync();
+      window.location.href = copied ? monMailtoUrl(d.compose) : d.mailto;
+    } else {
+      rejectMail(new Error("failed"));
+      setReviewStatus("err", (d && d.message) || "Gagal menyimpan.");
+      if (d && d.gone) refreshReviewRequests();
+    }
+  } catch (err){
+    rejectMail(err);
+    setReviewStatus("err", "Could not reach the server: " + err.message);
+  } finally {
+    reviewBusy = false; btn.disabled = false; btn.textContent = old;
+  }
+}
 async function sendMonitorMail(btn){
   if (reviewBusy) return;
   const item = btn.closest(".monitor-item");
@@ -9262,6 +9321,8 @@ document.addEventListener("click", (e) => {
   if (ms){ markMonitorSent(ms); return; }
   const mm = e.target.closest && e.target.closest("[data-mon-mail]");
   if (mm){ sendMonitorMail(mm); return; }
+  const rj = e.target.closest && e.target.closest("[data-mon-reject]");
+  if (rj){ rejectMonitorStudent(rj); return; }
   const mb = e.target.closest && e.target.closest("[data-mon-save]");
   if (mb){ saveMonitorAnswer(mb); return; }
   if (e.target.closest && e.target.closest("#acct-review")){ openReviewModal(); return; }

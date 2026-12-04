@@ -8971,7 +8971,8 @@ async function openStudentMail(btn){
   if (!item) return;
   const key = item.dataset.monKey;
   const sel = item.querySelector("[data-mon-final-sel]");
-  if (sel && !String(sel.value || "").trim()){ setReviewStatus("err", "Pilih dulu Validate Enrollment / Keterangan Akhir, karena pilihan itu ikut dimuat di email."); return; }
+  const chosen = sel ? String(sel.value || "").trim() : "";
+  if (sel && !chosen){ setReviewStatus("err", "Pilih dulu Validate Enrollment / Keterangan Akhir (diisi ke sheet Analisa Perubahan saat email dibuka)."); return; }
   // Clipboard disiapkan langsung saat klik (sebelum menunggu server) supaya tidak diblokir browser.
   let resolveMail, rejectMail;
   const mailP = new Promise((res, rej) => { resolveMail = res; rejectMail = rej; });
@@ -8980,34 +8981,39 @@ async function openStudentMail(btn){
   reviewBusy = true;
   const old = btn.textContent; btn.disabled = true; btn.textContent = "Preparing...";
   setReviewStatus("", "");
+  let mailOk = false;
   try {
-    const d = await picApi({ action: "getMonitorStudentMail", actor: getRealEmail(), key, value: sel ? String(sel.value || "").trim() : undefined });
+    const d = await picApi({ action: "getMonitorStudentMail", actor: getRealEmail(), key });
     if (d && d.ok && d.compose){
+      mailOk = true;
       resolveMail(d.compose);
       let copied = await copyP;
       if (!copied) copied = monLegacyCopy(d.compose.html);
-      if (copied){
-        setReviewStatus("ok", "Pesan (tabel pengajuan + keterangan akhir) sudah disalin dan aplikasi email untuk " + d.to + " dibuka. Tempel (Ctrl+V) di badan email, periksa, lalu kirim.");
-        window.location.href = monMailtoUrl(d.compose);
-      } else {
-        // Clipboard tidak tersedia: buka email dengan isi teks biasa (tabel ditulis sebagai daftar).
-        setReviewStatus("ok", "Penyalinan otomatis gagal, jadi email dibuka dengan isi teks biasa untuk " + d.to + ".");
-        window.location.href = d.mailto;
+      // Email langsung dibuka; penulisan ke sheet menyusul di belakang layar.
+      btn.disabled = false; btn.textContent = old;
+      setReviewStatus("ok", (copied ? "Pesan sudah disalin dan aplikasi email untuk " + d.to + " dibuka. Tempel (Ctrl+V) di badan email, periksa, lalu kirim." : "Email dibuka dengan isi teks biasa untuk " + d.to + ".") + " Menyimpan ke sheet...");
+      window.location.href = copied ? monMailtoUrl(d.compose) : d.mailto;
+      if (sel){
+        const s = await picApi({ action: "saveMonitorFinal", actor: getRealEmail(), key, value: chosen, markInformed: true });
+        if (s && s.ok){
+          const i = reviewMonitorDone.findIndex(x => x.key === key);
+          if (i >= 0) reviewMonitorDone.splice(i, 1);
+          reviewBusy = false;
+          renderReviewModal();
+          setReviewStatus("ok", "Email dibuka. Validate Enrollment / Keterangan Akhir dan Tanggal Informasi ke Mahasiswa" + (s.sentDate ? " (" + s.sentDate + ")" : "") + " sudah diisi di sheet.");
+          reviewBadgeSync();
+        } else {
+          setReviewStatus("err", "Email sudah dibuka, tetapi sheet belum terisi: " + ((s && s.message) || "gagal menyimpan") + " Klik tombol kirim lagi untuk mencoba menyimpan ulang.");
+          if (s && s.gone) refreshReviewRequests();
+        }
       }
-      // Pilihan dan tanggal sudah tertulis di sheet: kartu langsung dihapus dari tampilan (tanpa memuat ulang dari server).
-      const i = reviewMonitorDone.findIndex(x => x.key === key);
-      if (i >= 0) reviewMonitorDone.splice(i, 1);
-      reviewBusy = false;
-      renderReviewModal();
-      setReviewStatus("ok", "Email disiapkan. Validate Enrollment / Keterangan Akhir dan Tanggal Informasi ke Mahasiswa" + (d.sentDate ? " (" + d.sentDate + ")" : "") + " sudah diisi di sheet. Tempel (Ctrl+V) pesan di badan email bila belum otomatis, lalu kirim.");
-      reviewBadgeSync();
     } else {
       rejectMail(new Error("failed"));
       setReviewStatus("err", (d && d.message) || "Could not prepare the email.");
       if (d && d.gone) refreshReviewRequests();
     }
   } catch (err){
-    rejectMail(err);
+    if (!mailOk) rejectMail(err);
     setReviewStatus("err", "Could not reach the server: " + err.message);
   } finally {
     reviewBusy = false; btn.disabled = false; btn.textContent = old;

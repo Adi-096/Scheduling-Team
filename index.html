@@ -8700,7 +8700,7 @@ function renderReviewModal(){
         ${list.map(q => `<label style="display:flex;gap:8px;align-items:flex-start;margin:8px 0;cursor:pointer">
           <input type="checkbox" data-mon-pick="1" data-key="${escapeHtml(q.key)}" data-stage="${escapeHtml(String(q.stage))}" ${q.mailedAt ? "" : "checked"} style="margin-top:3px">
           <span><b>${escapeHtml(monInfoVal(q, /^(name|nama)$/i) || ("Row " + q.row))}</b> (${escapeHtml(monInfoVal(q, /binusian/i))})<br><span style="opacity:.75">${escapeHtml(monInfoVal(q, /saat ini/i))} &rarr; ${escapeHtml(monInfoVal(q, /diajukan/i))}</span>${q.mailedAt ? `<br><span style="opacity:.75">Email opened on ${escapeHtml(q.mailedAt)}</span>` : ""}</span></label>`).join("")}
-        <div class="review-actions"><button type="button" class="pic-btn${todo ? " primary" : ""}" data-mon-mail-group="1">${list[0].mailMode === "compose" ? "Send email to jurusan (copy &amp; open Outlook)" : "Send email to jurusan"}</button>${monComposeCache[prog] ? `<a class="pic-btn" href="${escapeHtml(monComposeUrl(monComposeCache[prog]))}"${MON_COMPOSE_TARGET === "web" ? ' target="_blank" rel="noopener"' : ""} style="text-decoration:none;display:inline-block">Open email</a><button type="button" class="pic-btn" data-mon-copy-again="1">Copy message again</button>` : ""}</div>
+        <div class="review-actions"><button type="button" class="pic-btn${todo ? " primary" : ""}" data-mon-mail-group="1">${list[0].mailMode === "compose" ? "Send email to jurusan (copy &amp; open Outlook)" : "Send email to jurusan"}</button><button type="button" class="pic-btn" data-mon-copy-only="1" title="Only copies the message, for a follow-up reply to the email you already sent. Nothing is opened or recorded.">Copy message only</button>${monComposeCache[prog] ? `<a class="pic-btn" href="${escapeHtml(monComposeUrl(monComposeCache[prog]))}"${MON_COMPOSE_TARGET === "web" ? ' target="_blank" rel="noopener"' : ""} style="text-decoration:none;display:inline-block">Open email</a><button type="button" class="pic-btn" data-mon-copy-again="1">Copy message again</button>` : ""}</div>
       </div>`;
     }).join("");
   })();
@@ -8999,6 +8999,44 @@ async function copyMonitorMessageAgain(btn){
   if (!ok) ok = monLegacyCopy(c.html);
   setReviewStatus(ok ? "ok" : "err", ok ? "The message was copied again. Paste it (Ctrl+V) into the email body." : "Could not copy automatically. Please try another browser.");
 }
+// Hanya salin pesan (untuk follow up di email yang sudah terkirim): tidak membuka Outlook dan tidak mencatat pengiriman.
+async function copyMonitorMessageOnly(btn){
+  if (reviewBusy) return;
+  const panel = btn.closest("[data-mon-group]");
+  if (!panel) return;
+  const picks = Array.from(panel.querySelectorAll("[data-mon-pick]")).filter(c => c.checked);
+  if (!picks.length){ setReviewStatus("err", "Tick at least one student."); return; }
+  const stage = Number(picks[0].dataset.stage);
+  const keys = picks.map(c => c.dataset.key);
+  // Clipboard disiapkan langsung saat klik (sebelum menunggu server) supaya tidak diblokir browser.
+  let resolveMail, rejectMail;
+  const mailP = new Promise((res, rej) => { resolveMail = res; rejectMail = rej; });
+  mailP.catch(() => {});
+  const copyP = monCopyMessage(mailP.then(m => m.html), mailP.then(m => m.plain));
+  reviewBusy = true;
+  const old = btn.textContent; btn.disabled = true; btn.textContent = "Copying...";
+  setReviewStatus("", "");
+  try {
+    const d = await picApi({ action: "sendMonitorJurusanMail", actor: getRealEmail(), keys, stage, copyOnly: true });
+    if (d && d.ok && d.compose){
+      resolveMail(d.compose);
+      let copied = await copyP;
+      if (!copied) copied = monLegacyCopy(d.compose.html);
+      setReviewStatus(copied ? "ok" : "err", copied
+        ? "The message was copied. Open the email you sent earlier, click Reply or Forward, then paste it (Ctrl+V). Nothing was sent or recorded."
+        : "Could not copy automatically. Please try another browser.");
+    } else {
+      rejectMail(new Error("failed"));
+      setReviewStatus("err", (d && d.message) || "Could not prepare the message.");
+      if (d && d.gone) refreshReviewRequests();
+    }
+  } catch (err){
+    rejectMail(err);
+    setReviewStatus("err", "Could not reach the server: " + err.message);
+  } finally {
+    reviewBusy = false; btn.disabled = false; btn.textContent = old;
+  }
+}
 async function sendMonitorMailGroup(btn){
   if (reviewBusy) return;
   const panel = btn.closest("[data-mon-group]");
@@ -9117,6 +9155,8 @@ async function saveMonitorAnswer(btn){
 document.addEventListener("click", (e) => {
   const mc = e.target.closest && e.target.closest("[data-mon-copy-again]");
   if (mc){ copyMonitorMessageAgain(mc); return; }
+  const mco = e.target.closest && e.target.closest("[data-mon-copy-only]");
+  if (mco){ copyMonitorMessageOnly(mco); return; }
   const mg = e.target.closest && e.target.closest("[data-mon-mail-group]");
   if (mg){ sendMonitorMailGroup(mg); return; }
   const ms = e.target.closest && e.target.closest("[data-mon-sent]");

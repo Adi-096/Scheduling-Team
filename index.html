@@ -8698,9 +8698,9 @@ function renderReviewModal(){
         <div class="profile-sec">Email to jurusan &middot; ${escapeHtml(prog)} &middot; ${list.length} student${list.length > 1 ? "s" : ""}</div>
         <div class="txt" style="opacity:.75">Tick the students to include. They are sent together in one email to the Sekjur of this program.</div>
         ${list.map(q => `<label style="display:flex;gap:8px;align-items:flex-start;margin:8px 0;cursor:pointer">
-          <input type="checkbox" data-mon-pick="1" data-key="${escapeHtml(q.key)}" data-stage="${escapeHtml(String(q.stage))}" ${q.mailedAt ? "" : "checked"} style="margin-top:3px">
-          <span><b>${escapeHtml(monInfoVal(q, /^(name|nama)$/i) || ("Row " + q.row))}</b> (${escapeHtml(monInfoVal(q, /binusian/i))})<br><span style="opacity:.75">${escapeHtml(monInfoVal(q, /saat ini/i))} &rarr; ${escapeHtml(monInfoVal(q, /diajukan/i))}</span>${q.mailedAt ? `<br><span style="opacity:.75">Email opened on ${escapeHtml(q.mailedAt)}</span>` : ""}</span></label>`).join("")}
-        <div class="review-actions"><button type="button" class="pic-btn${todo ? " primary" : ""}" data-mon-mail-group="1">${list[0].mailMode === "compose" ? "Send email to jurusan (copy &amp; open Outlook)" : "Send email to jurusan"}</button><button type="button" class="pic-btn" data-mon-copy-only="1" title="Only copies the message, for a follow-up reply to the email you already sent. Nothing is opened or recorded.">Copy message only</button>${monComposeCache[prog] ? `<a class="pic-btn" href="${escapeHtml(monComposeUrl(monComposeCache[prog]))}"${MON_COMPOSE_TARGET === "web" ? ' target="_blank" rel="noopener"' : ""} style="text-decoration:none;display:inline-block">Open email</a><button type="button" class="pic-btn" data-mon-copy-again="1">Copy message again</button>` : ""}</div>
+          <input type="checkbox" data-mon-pick="1" data-key="${escapeHtml(q.key)}" data-stage="${escapeHtml(String(q.stage))}" ${q.mailedAt || q.sentMarkedAt ? "" : "checked"} style="margin-top:3px">
+          <span><b>${escapeHtml(monInfoVal(q, /^(name|nama)$/i) || ("Row " + q.row))}</b> (${escapeHtml(monInfoVal(q, /binusian/i))})<br><span style="opacity:.75">${escapeHtml(monInfoVal(q, /saat ini/i))} &rarr; ${escapeHtml(monInfoVal(q, /diajukan/i))}</span>${q.mailedAt ? `<br><span style="opacity:.75">Email opened on ${escapeHtml(q.mailedAt)}</span>` : ""}${q.sentMarkedAt ? `<br><span style="opacity:.75">Email to jurusan sent on ${escapeHtml(q.sentMarkedAt)}</span>` : ""}</span></label>`).join("")}
+        <div class="review-actions">${list.every(q => q.sentMarkedAt) ? "" : `<button type="button" class="pic-btn${todo ? " primary" : ""}" data-mon-mail-group="1">${list[0].mailMode === "compose" ? "Send email to jurusan (copy &amp; open Outlook)" : "Send email to jurusan"}</button>`}<button type="button" class="pic-btn" data-mon-copy-only="1" title="Only copies the message, for a follow-up reply to the email you already sent. Nothing is opened or recorded.">Copy message only</button>${monComposeCache[prog] ? `<a class="pic-btn" href="${escapeHtml(monComposeUrl(monComposeCache[prog]))}"${MON_COMPOSE_TARGET === "web" ? ' target="_blank" rel="noopener"' : ""} style="text-decoration:none;display:inline-block">Open email</a><button type="button" class="pic-btn" data-mon-copy-again="1">Copy message again</button>` : ""}</div>
       </div>`;
     }).join("");
   })();
@@ -9041,8 +9041,11 @@ async function sendMonitorMailGroup(btn){
   if (reviewBusy) return;
   const panel = btn.closest("[data-mon-group]");
   if (!panel) return;
-  const picks = Array.from(panel.querySelectorAll("[data-mon-pick]")).filter(c => c.checked);
-  if (!picks.length){ setReviewStatus("err", "Tick at least one student."); return; }
+  const allPicks = Array.from(panel.querySelectorAll("[data-mon-pick]")).filter(c => c.checked);
+  if (!allPicks.length){ setReviewStatus("err", "Tick at least one student."); return; }
+  // Mahasiswa yang emailnya sudah ditandai terkirim (Tanggal Email Jurusan terisi) tidak dikirim lagi; untuk follow up pakai "Copy message only".
+  const picks = allPicks.filter(c => { const q0 = reviewMonitor.find(x => x.key === c.dataset.key && Number(x.stage) === Number(c.dataset.stage)); return !(q0 && q0.sentMarkedAt); });
+  if (!picks.length){ setReviewStatus("err", "The email for the ticked students was already sent. Use \"Copy message only\" for a follow-up."); return; }
   const stage = Number(picks[0].dataset.stage);
   const keys = picks.map(c => c.dataset.key);
   const qs = keys.map(k => reviewMonitor.find(x => x.key === k && Number(x.stage) === stage)).filter(Boolean);

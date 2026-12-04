@@ -8640,6 +8640,16 @@ function renderReviewModal(){
   const monSentCell = (q) => q.sentMarkedAt
     ? `<span title="Written to Tanggal Email Jurusan">&#10003; ${escapeHtml(q.sentMarkedAt)}</span>`
     : `<button type="button" class="pic-btn primary" data-mon-sent="1" style="white-space:nowrap">Sudah kirim email</button>`;
+  // Kartu tahap 5: isian "Validate Enrollment / Keterangan Akhir" (dropdown dari sheet) + tombol email ke mahasiswa.
+  const monFinalBlock = (q) => {
+    if (q.finalLabel === undefined) return "";
+    const opts = q.finalOptions || [], cur = q.finalCur || "";
+    const field = opts.length
+      ? `<select data-mon-final-sel="1"><option value="">- choose -</option>${opts.map(o => `<option value="${escapeHtml(o)}"${o === cur ? " selected" : ""}>${escapeHtml(o)}</option>`).join("")}${cur && !opts.includes(cur) ? `<option value="${escapeHtml(cur)}" selected>${escapeHtml(cur)}</option>` : ""}</select>`
+      : `<input type="text" data-mon-final-sel="1" maxlength="500" value="${escapeHtml(cur)}" placeholder="-">`;
+    return `<div class="txt" style="margin-top:10px"><b>${escapeHtml(q.finalLabel)}</b><div style="margin-top:4px">${field}</div></div>
+      <div class="review-actions"><button type="button" class="pic-btn primary" data-mon-student-mail="1">Kirim email ke mahasiswa</button></div>`;
+  };
   const monMailBtn = (q, primary) => q.canMail ? `<button type="button" class="pic-btn${primary && !q.mailedAt ? " primary" : ""}" data-mon-mail="1">${q.mailedAt ? "Resend email to jurusan" : "Send email to jurusan"}</button>` : "";
   // Pengajuan dengan tahap dan PIC Permohonan yang sama digabung dalam SATU kartu: satu tabel, satu baris per mahasiswa.
   // Untuk tahap yang berisi formulir, isian (status, keterangan, dst.) menjadi kolom di baris mahasiswanya.
@@ -8710,6 +8720,7 @@ function renderReviewModal(){
       <div class="who">${escapeHtml(q.summary || ("Row " + q.row))} &middot; PIC Permohonan: ${escapeHtml(q.reg)}</div>
       <div class="txt">${escapeHtml(q.msg || "")}</div>
       ${monMailNote(q)}
+      ${monFinalBlock(q)}
       <div class="review-actions">${monMailBtn(q, true)}<a class="pic-btn${q.canMail ? "" : " primary"}" href="${escapeHtml(q.url)}" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block">Open row in spreadsheet</a></div>
     </div>`).join("");
   const mineHtml = `
@@ -8913,6 +8924,53 @@ async function markMonitorSent(btn){
       setReviewStatus("ok", d.message || "Date saved.");
     } else {
       setReviewStatus("err", (d && d.message) || "Could not save the date.");
+      if (d && d.gone) refreshReviewRequests();
+    }
+  } catch (err){
+    setReviewStatus("err", "Could not reach the server: " + err.message);
+  } finally {
+    reviewBusy = false; btn.disabled = false; btn.textContent = old;
+  }
+}
+// Tahap 5: pilihan "Validate Enrollment / Keterangan Akhir" langsung disimpan ke sheet Analisa Perubahan PIC Permohonan.
+async function saveMonitorFinal(el){
+  if (reviewBusy){ return; }
+  const item = el.closest(".monitor-item");
+  if (!item) return;
+  const key = item.dataset.monKey;
+  const q = reviewMonitorDone.find(x => x.key === key);
+  if (!q) return;
+  const value = el.value;
+  if (value === (q.finalCur || "")) return;
+  reviewBusy = true; el.disabled = true;
+  setReviewStatus("", "");
+  try {
+    const d = await picApi({ action: "saveMonitorFinal", actor: getRealEmail(), key, value });
+    if (d && d.ok){ q.finalCur = d.value || ""; setReviewStatus("ok", d.message || "Saved."); }
+    else { el.value = q.finalCur || ""; setReviewStatus("err", (d && d.message) || "Could not save."); if (d && d.gone) refreshReviewRequests(); }
+  } catch (err){
+    el.value = q.finalCur || "";
+    setReviewStatus("err", "Could not reach the server: " + err.message);
+  } finally {
+    reviewBusy = false; el.disabled = false;
+  }
+}
+// Tahap 5: buka email ke mahasiswa (isi sama dengan kolom "Klik untuk Email Mahasiswa" di sheet).
+async function openStudentMail(btn){
+  if (reviewBusy) return;
+  const item = btn.closest(".monitor-item");
+  if (!item) return;
+  const key = item.dataset.monKey;
+  reviewBusy = true;
+  const old = btn.textContent; btn.disabled = true; btn.textContent = "Preparing...";
+  setReviewStatus("", "");
+  try {
+    const d = await picApi({ action: "getMonitorStudentMail", actor: getRealEmail(), key });
+    if (d && d.ok && d.mailto){
+      setReviewStatus("ok", "Opening your email app for " + d.to + ".");
+      window.location.href = d.mailto;
+    } else {
+      setReviewStatus("err", (d && d.message) || "Could not prepare the email.");
       if (d && d.gone) refreshReviewRequests();
     }
   } catch (err){
@@ -9155,6 +9213,10 @@ async function saveMonitorAnswer(btn){
     reviewBusy = false; btn.disabled = false; btn.textContent = old;
   }
 }
+document.addEventListener("change", (e) => {
+  const fs = e.target.closest && e.target.closest("[data-mon-final-sel]");
+  if (fs) saveMonitorFinal(fs);
+});
 document.addEventListener("click", (e) => {
   const mc = e.target.closest && e.target.closest("[data-mon-copy-again]");
   if (mc){ copyMonitorMessageAgain(mc); return; }
@@ -9162,6 +9224,8 @@ document.addEventListener("click", (e) => {
   if (mco){ copyMonitorMessageOnly(mco); return; }
   const mg = e.target.closest && e.target.closest("[data-mon-mail-group]");
   if (mg){ sendMonitorMailGroup(mg); return; }
+  const sm = e.target.closest && e.target.closest("[data-mon-student-mail]");
+  if (sm){ openStudentMail(sm); return; }
   const ms = e.target.closest && e.target.closest("[data-mon-sent]");
   if (ms){ markMonitorSent(ms); return; }
   const mm = e.target.closest && e.target.closest("[data-mon-mail]");

@@ -8994,13 +8994,13 @@ async function openStudentMail(btn){
         setReviewStatus("ok", "Penyalinan otomatis gagal, jadi email dibuka dengan isi teks biasa untuk " + d.to + ".");
         window.location.href = d.mailto;
       }
-      // Pilihan dan tanggal sudah tertulis di sheet: kartu hilang setelah daftar dimuat ulang.
-      const qd = reviewMonitorDone.find(x => x.key === key);
-      if (qd){ qd.finalCur = d.value || qd.finalCur; }
+      // Pilihan dan tanggal sudah tertulis di sheet: kartu langsung dihapus dari tampilan (tanpa memuat ulang dari server).
+      const i = reviewMonitorDone.findIndex(x => x.key === key);
+      if (i >= 0) reviewMonitorDone.splice(i, 1);
       reviewBusy = false;
-      await refreshReviewRequests();
+      renderReviewModal();
+      setReviewStatus("ok", "Email disiapkan. Validate Enrollment / Keterangan Akhir dan Tanggal Informasi ke Mahasiswa" + (d.sentDate ? " (" + d.sentDate + ")" : "") + " sudah diisi di sheet. Tempel (Ctrl+V) pesan di badan email bila belum otomatis, lalu kirim.");
       reviewBadgeSync();
-      setReviewStatus("ok", "Email disiapkan. \"Validate Enrollment / Keterangan Akhir\" dan \"Tanggal Informasi ke Mahasiswa\"" + (d.sentDate ? " (" + d.sentDate + ")" : "") + " sudah diisi di sheet. Tempel (Ctrl+V) pesan di badan email bila belum otomatis, lalu kirim.");
     } else {
       rejectMail(new Error("failed"));
       setReviewStatus("err", (d && d.message) || "Could not prepare the email.");
@@ -9249,7 +9249,10 @@ async function saveMonitorAnswer(btn){
 }
 document.addEventListener("change", (e) => {
   const fs = e.target.closest && e.target.closest("[data-mon-final-sel]");
-  if (fs) saveMonitorFinal(fs);
+  if (fs){   // hanya diingat di halaman; ditulis ke sheet saat tombol kirim email diklik (tanpa menunggu server di sini)
+    const it = fs.closest(".monitor-item"), qf = it && reviewMonitorDone.find(x => x.key === it.dataset.monKey);
+    if (qf) qf.finalCur = fs.value;
+  }
 });
 document.addEventListener("click", (e) => {
   const mc = e.target.closest && e.target.closest("[data-mon-copy-again]");

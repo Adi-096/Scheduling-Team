@@ -8652,6 +8652,12 @@ function renderReviewModal(){
     return `<div class="txt" style="margin-top:10px"><b>${escapeHtml(q.finalLabel)}</b><div style="margin-top:4px">${field}</div></div>
       <div class="review-actions"><button type="button" class="pic-btn primary" data-mon-student-mail="1">Kirim email ke mahasiswa</button></div>`;
   };
+  // Tabel pengajuan (satu baris) di kartu tahap 5: kolom sama dengan kartu tahap lain, tanpa kolom PIC Permohonan.
+  const monDoneTable = (q) => {
+    const info = (q.info || []).filter(x => !/pic\s*permohonan/i.test(x.l));
+    if (!info.length) return "";
+    return `<div class="mon-info-wrap"><table class="mon-info"><thead><tr>${info.map(x => `<th>${escapeHtml(monLbl(x.l))}</th>`).join("")}</tr></thead><tbody><tr>${info.map(x => `<td${monCls(x.l) ? ` class="${monCls(x.l)}"` : ""}>${escapeHtml(x.v)}</td>`).join("")}</tr></tbody></table></div>`;
+  };
   const monMailBtn = (q, primary) => q.canMail ? `<button type="button" class="pic-btn${primary && !q.mailedAt ? " primary" : ""}" data-mon-mail="1">${q.mailedAt ? "Resend email to jurusan" : "Send email to jurusan"}</button>` : "";
   // Pengajuan dengan tahap dan PIC Permohonan yang sama digabung dalam SATU kartu: satu tabel, satu baris per mahasiswa.
   // Untuk tahap yang berisi formulir, isian (status, keterangan, dst.) menjadi kolom di baris mahasiswanya.
@@ -8721,6 +8727,7 @@ function renderReviewModal(){
       <div class="profile-sec">Pengajuan Perubahan Peminatan &middot; ${escapeHtml(q.stageLabel || "")}</div>
       <div class="who">${escapeHtml(q.summary || ("Row " + q.row))} &middot; PIC Permohonan: ${escapeHtml(q.reg)}</div>
       <div class="txt">${escapeHtml(q.msg || "")}</div>
+      ${monDoneTable(q)}
       ${monMailNote(q)}
       ${monFinalBlock(q)}
       <div class="review-actions">${monMailBtn(q, true)}<a class="pic-btn${q.canMail ? "" : " primary"}" href="${escapeHtml(q.url)}" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block">Open row in spreadsheet</a></div>
@@ -8963,19 +8970,44 @@ async function openStudentMail(btn){
   const item = btn.closest(".monitor-item");
   if (!item) return;
   const key = item.dataset.monKey;
+  const sel = item.querySelector("[data-mon-final-sel]");
+  if (sel && !String(sel.value || "").trim()){ setReviewStatus("err", "Pilih dulu Validate Enrollment / Keterangan Akhir, karena pilihan itu ikut dimuat di email."); return; }
+  // Clipboard disiapkan langsung saat klik (sebelum menunggu server) supaya tidak diblokir browser.
+  let resolveMail, rejectMail;
+  const mailP = new Promise((res, rej) => { resolveMail = res; rejectMail = rej; });
+  mailP.catch(() => {});
+  const copyP = monCopyMessage(mailP.then(m => m.html), mailP.then(m => m.plain));
   reviewBusy = true;
   const old = btn.textContent; btn.disabled = true; btn.textContent = "Preparing...";
   setReviewStatus("", "");
   try {
-    const d = await picApi({ action: "getMonitorStudentMail", actor: getRealEmail(), key });
-    if (d && d.ok && d.mailto){
-      setReviewStatus("ok", "Opening your email app for " + d.to + ".");
-      window.location.href = d.mailto;
+    const d = await picApi({ action: "getMonitorStudentMail", actor: getRealEmail(), key, value: sel ? String(sel.value || "").trim() : undefined });
+    if (d && d.ok && d.compose){
+      resolveMail(d.compose);
+      let copied = await copyP;
+      if (!copied) copied = monLegacyCopy(d.compose.html);
+      if (copied){
+        setReviewStatus("ok", "Pesan (tabel pengajuan + keterangan akhir) sudah disalin dan aplikasi email untuk " + d.to + " dibuka. Tempel (Ctrl+V) di badan email, periksa, lalu kirim.");
+        window.location.href = monMailtoUrl(d.compose);
+      } else {
+        // Clipboard tidak tersedia: buka email dengan isi teks biasa (tabel ditulis sebagai daftar).
+        setReviewStatus("ok", "Penyalinan otomatis gagal, jadi email dibuka dengan isi teks biasa untuk " + d.to + ".");
+        window.location.href = d.mailto;
+      }
+      // Pilihan dan tanggal sudah tertulis di sheet: kartu hilang setelah daftar dimuat ulang.
+      const qd = reviewMonitorDone.find(x => x.key === key);
+      if (qd){ qd.finalCur = d.value || qd.finalCur; }
+      reviewBusy = false;
+      await refreshReviewRequests();
+      reviewBadgeSync();
+      setReviewStatus("ok", "Email disiapkan. \"Validate Enrollment / Keterangan Akhir\" dan \"Tanggal Informasi ke Mahasiswa\"" + (d.sentDate ? " (" + d.sentDate + ")" : "") + " sudah diisi di sheet. Tempel (Ctrl+V) pesan di badan email bila belum otomatis, lalu kirim.");
     } else {
+      rejectMail(new Error("failed"));
       setReviewStatus("err", (d && d.message) || "Could not prepare the email.");
       if (d && d.gone) refreshReviewRequests();
     }
   } catch (err){
+    rejectMail(err);
     setReviewStatus("err", "Could not reach the server: " + err.message);
   } finally {
     reviewBusy = false; btn.disabled = false; btn.textContent = old;

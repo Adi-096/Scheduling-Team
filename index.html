@@ -8636,6 +8636,10 @@ function renderReviewModal(){
   };
   // Tombol + keterangan "Send email to jurusan" (hanya bila tahap itu mengaktifkannya).
   const monMailNote = (q) => q.canMail ? `<div class="txt" style="opacity:.75;margin-top:8px">${q.mailedAt ? "Email sent to " + escapeHtml(q.mailedTo || "jurusan") + " on " + escapeHtml(q.mailedAt) + "." : "Email to jurusan has not been sent yet."}</div>` : "";
+  // Kolom "Sudah Kirim Email": setelah diklik, tanggal klik ditulis ke kolom "Tanggal Email Jurusan" di sheet Analisa Perubahan PIC Permohonan.
+  const monSentCell = (q) => q.sentMarkedAt
+    ? `<span title="Written to Tanggal Email Jurusan">&#10003; ${escapeHtml(q.sentMarkedAt)}</span>`
+    : `<button type="button" class="pic-btn primary" data-mon-sent="1" style="white-space:nowrap">Sudah kirim email</button>`;
   const monMailBtn = (q, primary) => q.canMail ? `<button type="button" class="pic-btn${primary && !q.mailedAt ? " primary" : ""}" data-mon-mail="1">${q.mailedAt ? "Resend email to jurusan" : "Send email to jurusan"}</button>` : "";
   // Pengajuan dengan tahap dan PIC Permohonan yang sama digabung dalam SATU kartu: satu tabel, satu baris per mahasiswa.
   // Untuk tahap yang berisi formulir, isian (status, keterangan, dst.) menjadi kolom di baris mahasiswanya.
@@ -8657,10 +8661,12 @@ function renderReviewModal(){
       const labels = monInfoLabels(list), fcols = (q0.fields || []).filter(f => !f.auto);
       const multiPic = new Set(list.map(q => q.pic)).size > 1;
       const head = (multiPic ? "<th>PIC Penjadwalan</th>" : "") + labels.map(l => `<th>${escapeHtml(monLbl(l))}</th>`).join("") +
+        (q0.canMail ? "<th>Sudah Kirim Email</th>" : "") +
         fcols.map(f => `<th>${escapeHtml(f.label)}${f.req ? ' <span style="color:#B3261E">*</span>' : ' <span style="opacity:.6">(optional)</span>'}</th>`).join("") + "<th></th>";
       const rows = list.map(q => `<tr data-mon-key="${escapeHtml(q.key)}" data-mon-stage="${escapeHtml(String(q.stage))}">` +
         (multiPic ? `<td class="n">${escapeHtml(q.pic)}</td>` : "") +
         labels.map(l => { const x = (q.info || []).find(i => i.l === l); return `<td${monCls(l) ? ` class="${monCls(l)}"` : ""}>${escapeHtml(x ? x.v : "")}</td>`; }).join("") +
+        (q0.canMail ? `<td class="n">${monSentCell(q)}</td>` : "") +
         fcols.map(fc => { const f = (q.fields || []).find(z => z.c === fc.c) || fc; return `<td class="in${f.type === "text" || !f.type ? " t" : ""}">${monCell(f)}</td>`; }).join("") +
         `<td class="n"><a href="${escapeHtml(q.url)}" target="_blank" rel="noopener">Open row</a></td></tr>`).join("");
       const autoF = (q0.fields || []).filter(f => f.auto);
@@ -8888,6 +8894,33 @@ document.getElementById("review-modal-overlay").addEventListener("change", (e) =
 document.getElementById("review-modal-overlay").addEventListener("click", (e) => {
   if (e.target.id === "review-modal-overlay") closeReviewModal();
 });
+async function markMonitorSent(btn){
+  if (reviewBusy) return;
+  const tr = btn.closest("[data-mon-key]");
+  if (!tr) return;
+  const key = tr.dataset.monKey, stage = Number(tr.dataset.monStage);
+  const q = reviewMonitor.find(x => x.key === key && Number(x.stage) === stage);
+  if (!q) return;
+  reviewBusy = true;
+  const old = btn.textContent; btn.disabled = true; btn.textContent = "Saving...";
+  setReviewStatus("", "");
+  try {
+    const d = await picApi({ action: "markMonitorEmailSent", actor: getRealEmail(), key, stage });
+    if (d && d.ok){
+      q.sentMarkedAt = d.markedAt || new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+      reviewBusy = false;
+      renderReviewModal();
+      setReviewStatus("ok", d.message || "Date saved.");
+    } else {
+      setReviewStatus("err", (d && d.message) || "Could not save the date.");
+      if (d && d.gone) refreshReviewRequests();
+    }
+  } catch (err){
+    setReviewStatus("err", "Could not reach the server: " + err.message);
+  } finally {
+    reviewBusy = false; btn.disabled = false; btn.textContent = old;
+  }
+}
 async function sendMonitorMail(btn){
   if (reviewBusy) return;
   const item = btn.closest(".monitor-item");
@@ -9086,6 +9119,8 @@ document.addEventListener("click", (e) => {
   if (mc){ copyMonitorMessageAgain(mc); return; }
   const mg = e.target.closest && e.target.closest("[data-mon-mail-group]");
   if (mg){ sendMonitorMailGroup(mg); return; }
+  const ms = e.target.closest && e.target.closest("[data-mon-sent]");
+  if (ms){ markMonitorSent(ms); return; }
   const mm = e.target.closest && e.target.closest("[data-mon-mail]");
   if (mm){ sendMonitorMail(mm); return; }
   const mb = e.target.closest && e.target.closest("[data-mon-save]");

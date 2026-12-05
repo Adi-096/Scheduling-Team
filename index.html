@@ -8690,10 +8690,10 @@ function renderReviewModal(){
   const monSentCell = (q) => q.sentMarkedAt
     ? `<span title="Written to Tanggal Email Jurusan">&#10003; ${escapeHtml(q.sentMarkedAt)}</span>`
     : `<button type="button" class="pic-btn primary" data-mon-sent="1" style="white-space:nowrap">Sudah kirim email</button>`;
-  // Tahap 2, Status Ketersediaan "Tidak Tersedia": isian alasan + tombol kirim email ke mahasiswa.
+  // Tahap 2, Status Ketersediaan "Tidak Tersedia" / "Penuh": isian alasan + tombol kirim email ke mahasiswa.
   const monRejectCells = (q) => {
     const pre = (q.availNote && q.availNote.trim() !== "-") ? q.availNote.trim() : "";
-    return `<td class="in t"><textarea data-mon-reject-reason rows="2" maxlength="500" placeholder="Alasan status Tidak Tersedia">${escapeHtml(pre)}</textarea></td>` +
+    return `<td class="in t"><textarea data-mon-reject-reason rows="2" maxlength="500" placeholder="Alasan status ${escapeHtml((q.avail || '').trim() || 'Tidak Tersedia')}">${escapeHtml(pre)}</textarea></td>` +
       `<td class="n"><button type="button" class="pic-btn primary" data-mon-reject="1" style="white-space:nowrap">Kirim email ke mahasiswa</button></td>`;
   };
   // Kartu tahap 5: isian "Validate Enrollment / Keterangan Akhir" (dropdown dari sheet) + tombol email ke mahasiswa.
@@ -8753,7 +8753,7 @@ function renderReviewModal(){
       <div class="profile-sec">Pengajuan Perubahan Peminatan &middot; ${escapeHtml(q0.stageLabel || "")}</div>
       <div class="who">PIC Permohonan: ${escapeHtml(q0.reg)} &middot; ${list.length} student${list.length > 1 ? "s" : ""}${multiPic ? "" : " &middot; PIC Course Scheduling: " + escapeHtml(q0.pic)}</div>
       <div class="mon-info-wrap"><table class="mon-info"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>
-      ${anyUnav ? `<div class="txt" style="opacity:.75;margin-top:8px">Untuk mahasiswa berstatus <b>Tidak Tersedia</b>: isi keterangan alasan, lalu klik <b>Kirim email ke mahasiswa</b>. Sheet Analisa Perubahan otomatis diisi: Tanggal Email Jurusan "-", Tanggal Konfirmasi Jurusan "-", Status Pengajuan Final "Tidak Dapat Dibantu", Keterangan Alasan Penolakan, Validate Enrollment / Keterangan Akhir "-", dan Tanggal Informasi ke Mahasiswa (tanggal saat email dikirim). Kartu ini hilang setelah Status Pengajuan Final dan Tanggal Informasi ke Mahasiswa keduanya terisi.</div>` : ""}
+      ${anyUnav ? `<div class="txt" style="opacity:.75;margin-top:8px">Untuk mahasiswa berstatus <b>Tidak Tersedia</b> atau <b>Penuh</b>: isi keterangan alasan, lalu klik <b>Kirim email ke mahasiswa</b>. Sheet Analisa Perubahan otomatis diisi: Tanggal Email Jurusan "-", Tanggal Konfirmasi Jurusan "-", Status Pengajuan Final "Tidak Dapat Dibantu", Keterangan Alasan Penolakan, Validate Enrollment / Keterangan Akhir "-", dan Tanggal Informasi ke Mahasiswa (tanggal saat email dikirim). Kartu ini hilang setelah Status Pengajuan Final dan Tanggal Informasi ke Mahasiswa keduanya terisi.</div>` : ""}
       ${hasForm ? `${autoF.length ? `<div class="txt" style="opacity:.7;margin-top:8px">The date (${escapeHtml(autoF.map(f => f.label).join("; "))}) is filled in automatically when you save.</div>` : ""}
         <div class="txt" style="opacity:.7;margin-top:8px">Fill in the students you want to save, then click Save. Students left empty stay in this list.</div>
         <div class="review-actions"><button type="button" class="pic-btn primary" data-mon-save="1">Save to spreadsheet</button></div>`
@@ -9070,7 +9070,7 @@ async function openStudentMail(btn){
     reviewBusy = false; btn.disabled = false; btn.textContent = old;
   }
 }
-// Tahap 2, Status Ketersediaan "Tidak Tersedia": tulis status penolakan ke sheet Analisa Perubahan lalu buka email ke mahasiswa.
+// Tahap 2, Status Ketersediaan "Tidak Tersedia" / "Penuh": tulis status penolakan ke sheet Analisa Perubahan lalu buka email ke mahasiswa.
 async function rejectMonitorStudent(btn){
   if (reviewBusy) return;
   const tr = btn.closest("tr[data-mon-key]");

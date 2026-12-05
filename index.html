@@ -1437,6 +1437,13 @@
   .tab-st{ margin-left:6px;font-size:9px;padding:1px 5px;border-radius:999px;background:#e3f6e8;color:#17692f; }
   .tab-st.off{ background:#eef1f4;color:#6b7885; }
   .sub-tab[aria-selected="true"] .tab-st{ background:rgba(255,255,255,.9); }
+  #req-banner{ position:fixed;left:50%;top:14px;transform:translateX(-50%) translateY(-24px);z-index:45;width:min(640px,calc(100vw - 24px));box-sizing:border-box;display:flex;align-items:center;gap:12px;padding:11px 12px 11px 16px;border-radius:12px;background:#FFF4CE;border:1px solid #E8C766;color:#5C4400;box-shadow:0 8px 26px rgba(92,68,0,.22);font-size:13.5px;line-height:1.45;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s; }
+  #req-banner.show{ opacity:1;transform:translateX(-50%) translateY(0);pointer-events:auto; }
+  #req-banner .rb-ico{ flex:none;width:26px;height:26px;border-radius:50%;background:#E8A100;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:15px; }
+  #req-banner .rb-msg{ flex:1;min-width:0; }
+  #req-banner .rb-open{ flex:none;font:inherit;font-size:12.5px;font-weight:600;padding:6px 12px;border-radius:8px;border:1px solid #B07F00;background:#B07F00;color:#fff;cursor:pointer; }
+  #req-banner .rb-x{ flex:none;font:inherit;font-size:16px;line-height:1;padding:4px 8px;border:0;background:transparent;color:#5C4400;cursor:pointer;border-radius:6px; }
+  #req-banner .rb-x:hover{ background:rgba(92,68,0,.12); }
   #app-toast{ position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(16px);background:#0A3D62;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;line-height:1.4;max-width:90vw;text-align:center;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:100000; }
   #app-toast.show{ opacity:1;transform:translateX(-50%); }
   /* Off Schedule > Team of each PIC: kotak Team (drag & drop) */
@@ -8492,9 +8499,34 @@ let reviewTimer = null;
 let reviewEnabled = false;   // akun ini penerima pengajuan / pemberitahuan: tombol Requests selalu tampil
 const REVIEW_POLL_MS = 60000;
 
+// Banner kuning di bagian atas: muncul bila ada pemberitahuan baru di Requests. Hilang saat Requests dibuka / ditutup manual;
+// muncul lagi hanya bila jumlah pemberitahuan bertambah.
+let reviewBannerSeenN = 0;
+function reviewBannerEl(){
+  let el = document.getElementById("req-banner");
+  if (el) return el;
+  el = document.createElement("div");
+  el.id = "req-banner"; el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite");
+  el.innerHTML = '<span class="rb-ico" aria-hidden="true">!</span><span class="rb-msg"></span>' +
+    '<button type="button" class="rb-open">Buka Requests</button><button type="button" class="rb-x" aria-label="Tutup">&times;</button>';
+  document.body.appendChild(el);
+  el.querySelector(".rb-open").addEventListener("click", () => { openReviewModal(); });
+  el.querySelector(".rb-x").addEventListener("click", () => { reviewBannerSeenN = reviewTotal(); el.classList.remove("show"); });
+  return el;
+}
+function reviewBannerSync(n){
+  const modalOpen = document.getElementById("review-modal-overlay").classList.contains("open");
+  if (n < reviewBannerSeenN) reviewBannerSeenN = n;
+  const el = document.getElementById("req-banner");
+  if (n <= 0 || modalOpen || n <= reviewBannerSeenN){ if (el) el.classList.remove("show"); return; }
+  const b = reviewBannerEl();
+  b.querySelector(".rb-msg").innerHTML = "<b>Ada " + (n > 1 ? n + " pemberitahuan" : "pemberitahuan") + " baru.</b> Silakan cek <b>Requests</b> untuk melihat pemberitahuan tersebut.";
+  requestAnimationFrame(() => b.classList.add("show"));
+}
 function reviewBadgeSync(){
   if (!lastLoginOpts || lastLoginOpts.asPic) return;
   const n = reviewTotal();
+  reviewBannerSync(n);
   const b = document.getElementById("acct-review-n");
   if ((reviewEnabled && !document.getElementById("acct-review")) || ((n > 0) !== !!b)){ renderLoginInfo(lastLoginOpts); return; }   // tombol / badge muncul atau hilang -> gambar ulang
   if (b) b.textContent = n > 99 ? "99+" : String(n);
@@ -8516,6 +8548,7 @@ async function refreshReviewRequests(){
     reviewMonitor = d.monitor || [];
     reviewMonitorDone = d.monitorDone || [];
     reviewAdminNew = d.adminNew || [];
+    if (!changed && lastLoginOpts && !lastLoginOpts.asPic) reviewBannerSync(reviewTotal());
     if (changed){
       reviewBadgeSync();
       if (document.getElementById("review-modal-overlay").classList.contains("open") && !reviewBusy) renderReviewModal();
@@ -8898,6 +8931,7 @@ function openReviewModal(){
   if (isAdminReview() && adminNewUnseen().length && !(reviewReqs.length + reviewSwaps.length + resultsUnseen().length + infoUnseen().length)){ reviewAllTab = "all"; loadAllRequests(); }
   renderReviewModal();
   document.getElementById("review-modal-overlay").classList.add("open");
+  reviewBannerSeenN = reviewTotal(); reviewBannerSync(reviewBannerSeenN);   // Requests dibuka: banner hilang
   refreshReviewRequests();
 }
 function closeReviewModal(){

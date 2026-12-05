@@ -8508,7 +8508,7 @@ function reviewBannerEl(){
   el = document.createElement("div");
   el.id = "req-banner"; el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite");
   el.innerHTML = '<span class="rb-ico" aria-hidden="true">!</span><span class="rb-msg"></span>' +
-    '<button type="button" class="rb-open">Buka Requests</button><button type="button" class="rb-x" aria-label="Tutup">&times;</button>';
+    '<button type="button" class="rb-open">Open Requests</button><button type="button" class="rb-x" aria-label="Close">&times;</button>';
   document.body.appendChild(el);
   el.querySelector(".rb-open").addEventListener("click", () => { openReviewModal(); });
   el.querySelector(".rb-x").addEventListener("click", () => { reviewBannerSeenN = reviewTotal(); el.classList.remove("show"); });
@@ -8520,7 +8520,7 @@ function reviewBannerSync(n){
   const el = document.getElementById("req-banner");
   if (n <= 0 || modalOpen || n <= reviewBannerSeenN){ if (el) el.classList.remove("show"); return; }
   const b = reviewBannerEl();
-  b.querySelector(".rb-msg").innerHTML = "<b>Ada " + (n > 1 ? n + " pemberitahuan" : "pemberitahuan") + " baru.</b> Silakan cek <b>Requests</b> untuk melihat pemberitahuan tersebut.";
+  b.querySelector(".rb-msg").innerHTML = "<b>You have " + (n > 1 ? n + " new notifications" : "a new notification") + ".</b> Please check <b>Requests</b> to view " + (n > 1 ? "them" : "it") + ".";
   requestAnimationFrame(() => b.classList.add("show"));
 }
 function reviewBadgeSync(){

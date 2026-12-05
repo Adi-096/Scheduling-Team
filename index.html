@@ -8733,8 +8733,11 @@ function renderReviewModal(){
       const labels = monInfoLabels(list), fcols = (q0.fields || []).filter(f => !f.auto);
       const multiPic = new Set(list.map(q => q.pic)).size > 1;
       const showAvail = !!q0.canMail;
+      const extraLabels = [];   // kolom tambahan tampil-saja (tahap 3: Status Pengajuan Final; tahap 4: Kode Paket Baru / Kode Blok Baru)
+      list.forEach(q => (q.extra || []).forEach(x => { if (!extraLabels.includes(x.l)) extraLabels.push(x.l); }));
       const anyUnav = list.some(q => q.unavailable);
       const head = (multiPic ? "<th>PIC Penjadwalan</th>" : "") + labels.map(l => `<th>${escapeHtml(monLbl(l))}</th>`).join("") +
+        extraLabels.map(l => `<th>${escapeHtml(l)}</th>`).join("") +
         (showAvail ? "<th>Status Ketersediaan</th>" : "") +
         (q0.canMail ? "<th>Sudah Kirim Email</th>" : "") +
         (anyUnav ? '<th>Keterangan Alasan Status <span style="color:#B3261E">*</span></th><th>Email Mahasiswa</th>' : "") +
@@ -8742,6 +8745,7 @@ function renderReviewModal(){
       const rows = list.map(q => `<tr data-mon-key="${escapeHtml(q.key)}" data-mon-stage="${escapeHtml(String(q.stage))}">` +
         (multiPic ? `<td class="n">${escapeHtml(q.pic)}</td>` : "") +
         labels.map(l => { const x = (q.info || []).find(i => i.l === l); return `<td${monCls(l) ? ` class="${monCls(l)}"` : ""}>${escapeHtml(x ? x.v : "")}</td>`; }).join("") +
+        extraLabels.map(l => { const x = (q.extra || []).find(i => i.l === l); return `<td class="n">${escapeHtml(x ? x.v : "-")}</td>`; }).join("") +
         (showAvail ? `<td class="n">${escapeHtml(q.avail || "-")}</td>` : "") +
         (q0.canMail ? `<td class="n">${q.unavailable ? "-" : monSentCell(q)}</td>` : "") +
         (anyUnav ? (q.unavailable ? monRejectCells(q) : "<td>-</td><td>-</td>") : "") +

@@ -1437,6 +1437,11 @@
   .tab-st{ margin-left:6px;font-size:9px;padding:1px 5px;border-radius:999px;background:#e3f6e8;color:#17692f; }
   .tab-st.off{ background:#eef1f4;color:#6b7885; }
   .sub-tab[aria-selected="true"] .tab-st{ background:rgba(255,255,255,.9); }
+  #req-strip{ display:none;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;padding:5px 14px;background:#FFF4CE;border-bottom:1px solid #E8C766;color:#5C4400;font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:.03em;line-height:1.5;text-align:center;cursor:pointer; }
+  #req-strip.show{ display:flex; }
+  #req-strip .rs-dot{ flex:none;width:16px;height:16px;border-radius:50%;background:#E8A100;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:11px; }
+  #req-strip .rs-link{ text-decoration:underline;font-weight:600; }
+  #req-strip:hover{ background:#FFEDB0; }
   #req-banner{ position:fixed;left:50%;top:14px;transform:translateX(-50%) translateY(-24px);z-index:45;width:min(640px,calc(100vw - 24px));box-sizing:border-box;display:flex;align-items:center;gap:12px;padding:11px 12px 11px 16px;border-radius:12px;background:#FFF4CE;border:1px solid #E8C766;color:#5C4400;box-shadow:0 8px 26px rgba(92,68,0,.22);font-size:13.5px;line-height:1.45;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s; }
   #req-banner.show{ opacity:1;transform:translateX(-50%) translateY(0);pointer-events:auto; }
   #req-banner .rb-ico{ flex:none;width:26px;height:26px;border-radius:50%;background:#E8A100;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:15px; }
@@ -1597,6 +1602,7 @@
 </script>
 
 <div class="top-accent"></div>
+<div id="req-strip" role="status" aria-live="polite" title="Open Requests"><span class="rs-dot" aria-hidden="true">!</span><span class="rs-msg"></span><span class="rs-link">Open Requests</span></div>
 <div class="wrap">
   <div class="acct-bar" id="acct-bar"></div>
   <div class="masthead">
@@ -8514,7 +8520,15 @@ function reviewBannerEl(){
   el.querySelector(".rb-x").addEventListener("click", () => { reviewBannerSeenN = reviewTotal(); el.classList.remove("show"); });
   return el;
 }
+// Strip tipis di bawah garis aksen paling atas: tetap tampil selama masih ada pemberitahuan (tidak ikut hilang saat banner ditutup).
+function reviewStripSync(n){
+  const el = document.getElementById("req-strip");
+  if (!el) return;
+  if (n > 0) el.querySelector(".rs-msg").innerHTML = "<b>You have " + (n > 1 ? n + " new notifications" : "a new notification") + ".</b> Please check <b>Requests</b> to view " + (n > 1 ? "them" : "it") + ".";
+  el.classList.toggle("show", n > 0);
+}
 function reviewBannerSync(n){
+  reviewStripSync(n);
   const modalOpen = document.getElementById("review-modal-overlay").classList.contains("open");
   if (n < reviewBannerSeenN) reviewBannerSeenN = n;
   const el = document.getElementById("req-banner");
@@ -8524,7 +8538,7 @@ function reviewBannerSync(n){
   requestAnimationFrame(() => b.classList.add("show"));
 }
 function reviewBadgeSync(){
-  if (!lastLoginOpts || lastLoginOpts.asPic) return;
+  if (!lastLoginOpts || lastLoginOpts.asPic){ reviewStripSync(0); return; }
   const n = reviewTotal();
   reviewBannerSync(n);
   const b = document.getElementById("acct-review-n");
@@ -9346,7 +9360,7 @@ document.addEventListener("click", (e) => {
   if (rj){ rejectMonitorStudent(rj); return; }
   const mb = e.target.closest && e.target.closest("[data-mon-save]");
   if (mb){ saveMonitorAnswer(mb); return; }
-  if (e.target.closest && e.target.closest("#acct-review")){ openReviewModal(); return; }
+  if (e.target.closest && e.target.closest("#acct-review, #req-strip")){ openReviewModal(); return; }
   const b = e.target.closest && e.target.closest("[data-review-act]");
   const rb = e.target.closest && e.target.closest("[data-results-act]");
   if (rb){ markResultsSeen(); renderReviewModal(); reviewBadgeSync(); return; }

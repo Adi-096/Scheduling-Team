@@ -8724,6 +8724,26 @@ function renderReviewModal(){
     const rank = (l) => { const i = MON_INFO_ORDER.findIndex(re => re.test(l)); return i < 0 ? 99 : i; };
     return labels.map((l, i) => ({ l, i })).sort((a, b) => rank(a.l) - rank(b.l) || a.i - b.i).map(x => x.l);
   };
+  // Catatan "Please follow up" di bawah tabel: dipisah per kelompok mahasiswa supaya jelas pengajuan siapa yang dimaksud.
+  // Tidak Tersedia / Penuh -> tidak menunggu Tanggal Konfirmasi Jurusan, tetapi alasan + email ke mahasiswa.
+  const monStuName = (q) => { const x = (q.info || []).find(i => /^(name|nama)\b/i.test(i.l)); return (x && x.v) || q.bid || q.sid || "-"; };
+  const monFollowUp = (list) => {
+    const unav = list.filter(q => q.unavailable), normal = list.filter(q => !q.unavailable);
+    const names = (arr) => arr.map(q => escapeHtml(monStuName(q))).join(", ");
+    const tag = (arr) => `<b>${names(arr)}</b>: `;
+    let h = "";
+    if (normal.length) {
+      const q0 = normal[0];
+      h += `<div class="txt">${tag(normal)}${escapeHtml(q0.msg || "")}</div>` +
+        ((q0.fill || []).length ? `<div class="txt" style="opacity:.7">Waiting for: ${escapeHtml(q0.fill.join("; "))}</div>` : "");
+    }
+    if (unav.length) {
+      const st = Array.from(new Set(unav.map(q => (q.avail || "").trim()).filter(Boolean))).join(" / ") || "Tidak Tersedia";
+      h += `<div class="txt"${normal.length ? ' style="margin-top:8px"' : ""}>${tag(unav)}berstatus <b>${escapeHtml(st)}</b>, jadi tidak perlu dikonfirmasi ke jurusan. Silakan isi keterangan alasan, lalu klik <b>Kirim email ke mahasiswa</b>.</div>` +
+        `<div class="txt" style="opacity:.7">Waiting for: Status Pengajuan Final; Tanggal Informasi ke Mahasiswa</div>`;
+    }
+    return h;
+  };
   const monitorItems = (() => {
     const groups = new Map();
     reviewMonitor.forEach(q => { const k = q.stage + "|" + String(q.reg || "").toLowerCase(); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(q); });
@@ -8761,9 +8781,7 @@ function renderReviewModal(){
       ${hasForm ? `${autoF.length ? `<div class="txt" style="opacity:.7;margin-top:8px">The date (${escapeHtml(autoF.map(f => f.label).join("; "))}) is filled in automatically when you save.</div>` : ""}
         <div class="txt" style="opacity:.7;margin-top:8px">Fill in the students you want to save, then click Save. Students left empty stay in this list.</div>
         <div class="review-actions"><button type="button" class="pic-btn primary" data-mon-save="1">Save to spreadsheet</button></div>`
-      : `<div class="profile-sec" style="margin-top:12px">Please follow up</div>
-        <div class="txt">${escapeHtml(q0.msg || "")}</div>
-        ${(q0.fill || []).length ? `<div class="txt" style="opacity:.7">Waiting for: ${escapeHtml(q0.fill.join("; "))}</div>` : ""}`}
+      : `<div class="profile-sec" style="margin-top:12px">Please follow up</div>${monFollowUp(list)}`}
     </div>`;
     }).join("");
   })();

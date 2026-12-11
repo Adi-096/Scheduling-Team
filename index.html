@@ -8744,6 +8744,16 @@ function renderReviewModal(){
     }
     return h;
   };
+  // "Open row": satu tab per spreadsheet. Tab diberi nama tetap (per ID spreadsheet), jadi klik berikutnya memakai ulang tab yang sama
+  // dan hanya berpindah ke baris yang dimaksud, tidak membuka tab baru. Bila pop-up diblokir, link biasa (tab baru) tetap jalan.
+  window.monOpenSheet = function (a){
+    try {
+      const url = a.getAttribute("href") || "", m = /\/d\/([A-Za-z0-9_-]+)/.exec(url);
+      const w = window.open(url, "ccsr-sheet-" + (m ? m[1] : "x"));
+      if (w){ try { w.focus(); } catch (e){} return false; }
+    } catch (e){}
+    return true;
+  };
   const monitorItems = (() => {
     const groups = new Map();
     reviewMonitor.forEach(q => { const k = q.stage + "|" + String(q.reg || "").toLowerCase(); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(q); });
@@ -8770,7 +8780,7 @@ function renderReviewModal(){
         (q0.canMail ? `<td class="n">${q.unavailable ? "-" : monSentCell(q)}</td>` : "") +
         (anyUnav ? (q.unavailable ? monRejectCells(q) : "<td>-</td><td>-</td>") : "") +
         fcols.map(fc => { const f = (q.fields || []).find(z => z.c === fc.c) || fc; return `<td class="in${f.type === "text" || !f.type ? " t" : ""}">${monCell(f)}</td>`; }).join("") +
-        `<td class="n"><a href="${escapeHtml(q.url)}" target="_blank" rel="noopener">Open row</a></td></tr>`).join("");
+        `<td class="n"><a href="${escapeHtml(q.url)}" target="_blank" rel="noopener" onclick="return monOpenSheet(this)">Open row</a></td></tr>`).join("");
       const autoF = (q0.fields || []).filter(f => f.auto);
       return `
     <div class="review-item monitor-item" data-mon-gstage="${escapeHtml(String(q0.stage))}">
@@ -8813,7 +8823,7 @@ function renderReviewModal(){
       ${monDoneTable(q)}
       ${monMailNote(q)}
       ${monFinalBlock(q)}
-      <div class="review-actions">${monMailBtn(q, true)}<a class="pic-btn${q.canMail ? "" : " primary"}" href="${escapeHtml(q.url)}" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block">Open row in spreadsheet</a></div>
+      <div class="review-actions">${monMailBtn(q, true)}<a class="pic-btn${q.canMail ? "" : " primary"}" href="${escapeHtml(q.url)}" target="_blank" rel="noopener" onclick="return monOpenSheet(this)" style="text-decoration:none;display:inline-block">Open row in spreadsheet</a></div>
     </div>`).join("");
   const mineHtml = `
     ${monitorItems ? `<div class="profile-lbl" style="margin-top:12px">Waiting for you (disappears once the columns are filled)</div>${monMailGroups}${monitorItems}` : ""}

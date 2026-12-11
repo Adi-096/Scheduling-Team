@@ -8690,7 +8690,7 @@ function renderReviewModal(){
   const monSentCell = (q) => q.sentMarkedAt
     ? `<span title="Written to Tanggal Email Jurusan">&#10003; ${escapeHtml(q.sentMarkedAt)}</span>`
     : `<button type="button" class="pic-btn primary" data-mon-sent="1" style="white-space:nowrap">Sudah kirim email</button>`;
-  // Tahap 2, Status Ketersediaan "Tidak Tersedia" / "Penuh": isian alasan + tombol kirim email ke mahasiswa.
+  // Tahap 2, Status Ketersediaan "Tidak Tersedia" / "Penuh" / "Tidak Dapat Dibantu": isian alasan + tombol kirim email ke mahasiswa.
   const monRejectCells = (q) => {
     const pre = (q.availNote && q.availNote.trim() !== "-") ? q.availNote.trim() : "";
     return `<td class="in t"><textarea data-mon-reject-reason rows="2" maxlength="500" placeholder="Alasan status ${escapeHtml((q.avail || '').trim() || 'Tidak Tersedia')}">${escapeHtml(pre)}</textarea></td>` +
@@ -8761,7 +8761,7 @@ function renderReviewModal(){
         (showAvail ? "<th>Status Ketersediaan</th>" : "") +
         (q0.canMail ? "<th>Sudah Kirim Email</th>" : "") +
         (anyUnav ? '<th>Keterangan Alasan Status <span style="color:#B3261E">*</span></th><th>Email Mahasiswa</th>' : "") +
-        fcols.map(f => `<th>${escapeHtml(f.label)}${f.req ? ' <span style="color:#B3261E">*</span>' : ' <span style="opacity:.6">(optional)</span>'}</th>`).join("") + "<th></th>";
+        fcols.map(f => `<th>${escapeHtml(f.label)}${f.req ? ' <span style="color:#B3261E">*</span>' : (f.reqIf && (f.reqIf.values || []).length ? ' <span style="opacity:.6">(optional; wajib bila ' + escapeHtml(f.reqIf.values.join(" / ")) + ')</span>' : ' <span style="opacity:.6">(optional)</span>')}</th>`).join("") + "<th></th>";
       const rows = list.map(q => `<tr data-mon-key="${escapeHtml(q.key)}" data-mon-stage="${escapeHtml(String(q.stage))}">` +
         (multiPic ? `<td class="n">${escapeHtml(q.pic)}</td>` : "") +
         labels.map(l => { const x = (q.info || []).find(i => i.l === l); return `<td${monCls(l) ? ` class="${monCls(l)}"` : ""}>${escapeHtml(x ? x.v : "")}</td>`; }).join("") +
@@ -8777,7 +8777,7 @@ function renderReviewModal(){
       <div class="profile-sec">Pengajuan Perubahan Peminatan &middot; ${escapeHtml(q0.stageLabel || "")}</div>
       <div class="who">PIC Permohonan: ${escapeHtml(q0.reg)} &middot; ${list.length} student${list.length > 1 ? "s" : ""}${multiPic ? "" : " &middot; PIC Course Scheduling: " + escapeHtml(q0.pic)}</div>
       <div class="mon-info-wrap"><table class="mon-info"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>
-      ${anyUnav ? `<div class="txt" style="opacity:.75;margin-top:8px">Untuk mahasiswa berstatus <b>Tidak Tersedia</b> atau <b>Penuh</b>: isi keterangan alasan, lalu klik <b>Kirim email ke mahasiswa</b>. Sheet Analisa Perubahan otomatis diisi: Tanggal Email Jurusan "-", Tanggal Konfirmasi Jurusan "-", Status Pengajuan Final "Tidak Dapat Dibantu", Keterangan Alasan Penolakan, Validate Enrollment / Keterangan Akhir "-", dan Tanggal Informasi ke Mahasiswa (tanggal saat email dikirim). Kartu ini hilang setelah Status Pengajuan Final dan Tanggal Informasi ke Mahasiswa keduanya terisi.</div>` : ""}
+      ${anyUnav ? `<div class="txt" style="opacity:.75;margin-top:8px">Untuk mahasiswa berstatus <b>Tidak Tersedia</b>, <b>Penuh</b> atau <b>Tidak Dapat Dibantu</b>: isi keterangan alasan, lalu klik <b>Kirim email ke mahasiswa</b>. Sheet Analisa Perubahan otomatis diisi: Tanggal Email Jurusan "-", Tanggal Konfirmasi Jurusan "-", Status Pengajuan Final "Tidak Dapat Dibantu", Keterangan Alasan Penolakan, Validate Enrollment / Keterangan Akhir "-", dan Tanggal Informasi ke Mahasiswa (tanggal saat email dikirim). Kartu ini hilang setelah Status Pengajuan Final dan Tanggal Informasi ke Mahasiswa keduanya terisi.</div>` : ""}
       ${hasForm ? `${autoF.length ? `<div class="txt" style="opacity:.7;margin-top:8px">The date (${escapeHtml(autoF.map(f => f.label).join("; "))}) is filled in automatically when you save.</div>` : ""}
         <div class="txt" style="opacity:.7;margin-top:8px">Fill in the students you want to save, then click Save. Students left empty stay in this list.</div>
         <div class="review-actions"><button type="button" class="pic-btn primary" data-mon-save="1">Save to spreadsheet</button></div>`
@@ -9331,6 +9331,8 @@ async function saveMonitorAnswer(btn){
     const miss = (q.fields || []).find(f => f.req && !f.auto && !String(values[f.c] || "").trim());
     const nameCell = (q.info || []).find(i => /^(name|nama)\b/i.test(i.l));
     if (miss){ setReviewStatus("err", "Please fill in \"" + miss.label + "\" for " + (nameCell ? nameCell.v : "row " + q.row) + "."); return; }
+    const missIf = (q.fields || []).find(f => f.reqIf && (f.reqIf.values || []).includes(String(values[f.reqIf.c] || "").trim()) && !String(values[f.c] || "").trim());
+    if (missIf){ setReviewStatus("err", "\"" + missIf.label + "\" wajib diisi untuk status \"" + String(values[missIf.reqIf.c]).trim() + "\" (" + (nameCell ? nameCell.v : "row " + q.row) + ")."); return; }
     jobs.push({ q, key, stage, values, name: nameCell ? nameCell.v : "row " + q.row });
   }
   if (!jobs.length){ setReviewStatus("err", "Fill in at least one student's answer first."); return; }

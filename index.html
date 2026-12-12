@@ -8734,8 +8734,17 @@ function renderReviewModal(){
     let h = "";
     if (normal.length) {
       const q0 = normal[0];
-      h += `<div class="txt">${tag(normal)}${escapeHtml(q0.msg || "")}</div>` +
-        ((q0.fill || []).length ? `<div class="txt" style="opacity:.7">Waiting for: ${escapeHtml(q0.fill.join("; "))}</div>` : "");
+      // Langkah follow up ke jurusan (hanya untuk kartu yang memakai alur "Email to jurusan").
+      const steps = normal.some(x => x.canMail) ? `<div class="txt" style="margin-top:8px"><b>Langkah follow up ke jurusan:</b>
+        <ol style="margin:6px 0 0 20px;padding:0">
+          <li>Pada kartu <b>Email to jurusan</b> di atas, centang mahasiswa yang akan di-follow up.</li>
+          <li>Klik <b>Send email to jurusan</b> (pesan otomatis tersalin dan Outlook terbuka) untuk email pertama. Untuk menanyakan ulang email yang sudah pernah dikirim, klik <b>Copy message only</b>, lalu tempel (Ctrl+V) sebagai balasan di email tersebut.</li>
+          <li>Kirim email ke Sekjur dari Outlook.</li>
+          <li>Kembali ke sini, klik <b>Sudah kirim email</b> pada kolom "Sudah Kirim Email" agar Tanggal Email Jurusan tercatat.</li>
+          <li>Setelah jurusan membalas, isi <b>Tanggal Konfirmasi Jurusan</b> dan <b>Status Pengajuan Final</b> di sheet Analisa Perubahan Anda. Kartu ini hilang setelah kolomnya terisi.</li>
+        </ol></div>` : "";
+      h += `<div class="txt">${tag(normal)}${escapeHtml(q0.msg || "")}</div>` + steps +
+        ((q0.fill || []).length ? `<div class="txt" style="opacity:.7;margin-top:8px">Waiting for: ${escapeHtml(q0.fill.join("; "))}</div>` : "");
     }
     if (unav.length) {
       const st = Array.from(new Set(unav.map(q => (q.avail || "").trim()).filter(Boolean))).join(" / ") || "Tidak Tersedia";

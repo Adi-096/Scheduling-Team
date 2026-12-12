@@ -8735,14 +8735,18 @@ function renderReviewModal(){
     if (normal.length) {
       const q0 = normal[0];
       // Langkah follow up ke jurusan (hanya untuk kartu yang memakai alur "Email to jurusan").
-      const steps = normal.some(x => x.canMail) ? `<div class="txt" style="margin-top:8px"><b>Langkah follow up ke jurusan:</b>
-        <ol style="margin:6px 0 0 20px;padding:0">
-          <li>Pada kartu <b>Email to jurusan</b> di atas, centang mahasiswa yang akan di-follow up.</li>
-          <li>Klik <b>Send email to jurusan</b> (pesan otomatis tersalin dan Outlook terbuka) untuk email pertama. Untuk menanyakan ulang email yang sudah pernah dikirim, klik <b>Copy message only</b>, lalu tempel (Ctrl+V) sebagai balasan di email tersebut.</li>
-          <li>Kirim email ke Sekjur dari Outlook.</li>
-          <li>Kembali ke sini, klik <b>Sudah kirim email</b> pada kolom "Sudah Kirim Email" agar Tanggal Email Jurusan tercatat.</li>
-          <li>Setelah jurusan membalas, isi <b>Tanggal Konfirmasi Jurusan</b> dan <b>Status Pengajuan Final</b> di sheet Analisa Perubahan Anda. Kartu ini hilang setelah kolomnya terisi.</li>
-        </ol></div>` : "";
+      // Catatan: kelas .txt mempertahankan baris baru, jadi HTML langkah-langkah disusun tanpa spasi / baris baru (agar tidak muncul jarak besar).
+      const steps = normal.some(x => x.canMail) ? [
+        '<div class="txt" style="margin-top:8px"><b>Langkah follow up ke jurusan:</b>',
+        '<ol style="margin:4px 0 0 20px;padding:0">',
+        '<li style="margin:2px 0">Pada kartu <b>Email to jurusan</b> di atas, centang mahasiswa yang akan di-follow up.</li>',
+        '<li style="margin:2px 0">Kirim email sesuai kondisi:',
+        '<ul style="margin:2px 0 0 18px;padding:0;list-style:disc">',
+        '<li style="margin:2px 0"><b>Email pertama kali:</b> klik <b>Send email to jurusan</b> (pesan otomatis tersalin dan Outlook terbuka), kirim ke Sekjur dari Outlook, lalu klik <b>Sudah kirim email</b> pada kolom "Sudah Kirim Email" agar Tanggal Email Jurusan tercatat.</li>',
+        '<li style="margin:2px 0"><b>Setelah email pernah dikirim (follow up):</b> klik <b>Copy message only</b>, tempel (Ctrl+V) sebagai balasan di email sebelumnya, lalu kirim. Tidak ada tanggal yang tercatat.</li>',
+        '</ul></li>',
+        '<li style="margin:2px 0">Setelah jurusan membalas, isi <b>Tanggal Konfirmasi Jurusan</b> dan <b>Status Pengajuan Final</b> di sheet Analisa Perubahan Anda. Kartu ini hilang setelah kolomnya terisi.</li>',
+        '</ol></div>'].join("") : "";
       h += `<div class="txt">${tag(normal)}${escapeHtml(q0.msg || "")}</div>` + steps +
         ((q0.fill || []).length ? `<div class="txt" style="opacity:.7;margin-top:8px">Waiting for: ${escapeHtml(q0.fill.join("; "))}</div>` : "");
     }
